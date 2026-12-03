@@ -58,7 +58,7 @@ fun ClubActionScreen(clubId: String?, publish: Boolean, uid: String?, directory:
             } else if (clubId == null) {
                 if (history.orEmpty().isEmpty()) Text("아직 가입 신청이 없어요.")
                 history.orEmpty().forEach { application ->
-                    Text(clubs.orEmpty().find { it.id == application.clubId }?.name ?: application.clubId,
+                    Text(clubs.orEmpty().find { it.id == application.clubId }?.name ?: application.clubName ?: application.clubId,
                         style = MaterialTheme.typography.titleMedium)
                     Text(membershipStatus(application.status) + " · " + application.introduction)
                 }

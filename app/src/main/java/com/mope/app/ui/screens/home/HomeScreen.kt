@@ -223,7 +223,7 @@ fun MembershipNotifications(repository: RequestRepository, clubs: List<Club>, on
             applications == null -> Text("알림을 불러오는 중이에요.")
             decisions.isEmpty() -> Text("아직 가입 심사 결과가 없어요.")
             else -> decisions.forEach { application ->
-                val name = clubs.find { it.id == application.clubId }?.name ?: application.clubId
+                val name = clubs.find { it.id == application.clubId }?.name ?: application.clubName ?: application.clubId
                 val result = if (application.status == RequestStatus.APPROVED) "승인" else "반려"
                 Text("$name 가입 신청이 ${result}됐어요.", Modifier.fillMaxWidth().clickable(onClick = onHistory).padding(8.dp))
             }

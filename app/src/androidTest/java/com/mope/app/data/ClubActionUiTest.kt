@@ -26,6 +26,10 @@ class ClubActionUiTest {
         val auth = requireNotNull(app.authRepository)
         val name = "화면검증 ${System.currentTimeMillis()}"
         val id = "ssu-${System.currentTimeMillis() % 100000000 + 1}"
+        val secondId = "ssu-" + (id.removePrefix("ssu-").toLong() + 1)
+        val secondName = "반려검증 $name"
+        val hiddenId = "mock-qa-$id"
+        val hiddenName = "[모의] 사진반 $id"
         val ownerPhone = newTestPhone()
         val memberPhone = newTestPhone()
         fun login(phone: String) = runBlocking {
@@ -37,7 +41,10 @@ class ClubActionUiTest {
                 auth.signOut()
                 login(ownerPhone)
                 auth.completeProfile("관리자")
-                seedClub(id, name, auth.currentUser.first { it != null }!!.id)
+                val ownerId = auth.currentUser.first { it != null }!!.id
+                seedClub(id, name, ownerId)
+                seedClub(secondId, secondName, ownerId)
+                seedClub(hiddenId, hiddenName, ownerId)
             }
             tap("동아리 이름, 관심 분야로 찾아보세요", scroll = true)
             tap(name, scroll = true)
@@ -50,7 +57,11 @@ class ClubActionUiTest {
             runBlocking { auth.signOut() }
             awaitText("전화번호 인증으로 가입하고 로그인해요.")
             login(memberPhone)
-            runBlocking { auth.completeProfile("회원") }
+            val hiddenApplication = runBlocking {
+                auth.completeProfile("회원")
+                requireNotNull(app.clubRequestRepository).applyToClub(secondId, "두 번째 동아리의 모임에 참여하여 함께 활동하고 싶습니다.")
+                requireNotNull(app.clubRequestRepository).applyToClub(hiddenId, "사진반 활동에 참여하고 싶습니다.")
+            }
             tap("모집 $name", scroll = true)
             awaitText("목요일에 만나요")
             tap("찜하기", scroll = true)
@@ -104,6 +115,15 @@ class ClubActionUiTest {
             runBlocking { auth.signOut() }
             awaitText("전화번호 인증으로 가입하고 로그인해요.")
             login(ownerPhone)
+            runBlocking { requireNotNull(app.clubRequestRepository).reviewMembership(hiddenApplication, com.mope.app.data.model.RequestStatus.APPROVED) }
+            tap("동아리 이름, 관심 분야로 찾아보세요", scroll = true)
+            tap(secondName, scroll = true)
+            tap("가입 신청 심사")
+            tap("가입 반려", scroll = true)
+            ui.waitUntil(15000) { ui.onAllNodesWithText("가입 승인").fetchSemanticsNodes().isEmpty() }
+            tap("뒤로")
+            tap("뒤로")
+            tap("뒤로")
             tap("모집 $name", scroll = true)
             ui.onNodeWithContentDescription("찜하기").assertExists()
             tap("댓글", scroll = true)
@@ -136,7 +156,11 @@ class ClubActionUiTest {
             tap("뒤로")
             tap("발견")
             tap("알림", scroll = true)
+            awaitText("$hiddenName 가입 신청이 승인됐어요.")
+            awaitText("$secondName 가입 신청이 반려됐어요.")
             tap("$name 가입 신청이 승인됐어요.")
+            awaitText(hiddenName)
+            awaitText("가입 반려 · 두 번째 동아리의 모임에 참여하여 함께 활동하고 싶습니다.")
             awaitText("내 가입 신청")
             tap("뒤로")
             tap("뒤로")
@@ -147,6 +171,39 @@ class ClubActionUiTest {
             tap("개설 요청 제출", scroll = true)
             awaitText("검토 대기")
         } finally { runBlocking { auth.signOut() } }
+    }
+
+    @Test fun cloudStudentSeesMockClubDecisions() {
+        val args = androidx.test.platform.app.InstrumentationRegistry.getArguments()
+        assumeTrue(BuildConfig.BACKEND == "firebase" && args.getString("cloudMockDecisions") == "true")
+        check(BuildConfig.DEBUG && com.google.firebase.FirebaseApp.getInstance().options.projectId == "gru-campus")
+        val auth = requireNotNull((ui.activity.application as MopeApplication).authRepository)
+        val settings = com.google.firebase.auth.FirebaseAuth.getInstance().firebaseAuthSettings
+        val code = requireNotNull(args.getString("testSmsCode"))
+        require(code.matches(Regex("[0-9]{6}")))
+        try {
+            runBlocking {
+                auth.signOut()
+                settings.setAppVerificationDisabledForTesting(true)
+                val challenge = auth.requestPhoneCode("+16505550101", null)
+                    .first { it is com.mope.app.data.repository.PhoneCodeEvent.CodeSent }
+                    as com.mope.app.data.repository.PhoneCodeEvent.CodeSent
+                auth.verifyPhoneCode(challenge.verificationId, code)
+            }
+            tap("알림", scroll = true)
+            awaitText("[모의] 캠퍼스 사진반 가입 신청이 승인됐어요.")
+            awaitText("[모의] 코드 연구회 가입 신청이 반려됐어요.")
+            tap("[모의] 코드 연구회 가입 신청이 반려됐어요.")
+            awaitText("내 가입 신청")
+            awaitText("[모의] 캠퍼스 사진반")
+            awaitText("[모의] 코드 연구회")
+            awaitText("가입 승인 · 개발 Firebase 전용 모의 회원 신청입니다.")
+            awaitText("가입 반려 · 개발 Firebase 전용 모의 회원 신청입니다.")
+            ui.onAllNodesWithText("[모의] 저녁 러닝반").assertCountEquals(0)
+        } finally {
+            try { runBlocking { auth.signOut() } }
+            finally { settings.setAppVerificationDisabledForTesting(false) }
+        }
     }
 
     // These phases use the documented local demo accounts. Run the seed command between them.

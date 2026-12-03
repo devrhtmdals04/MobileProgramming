@@ -2,6 +2,7 @@ package com.mope.app.data.remote.request
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -135,6 +136,20 @@ class FirestoreClubRequestRepository(
     override fun observeMyApplications() = observe(::membership) { uid ->
         firestore.collection("membershipApplications").whereEqualTo("applicantId", uid)
             .orderBy("createdAt", Query.Direction.DESCENDING)
+    }.map { applications ->
+        val names = mutableMapOf<String, String>()
+        for (ids in applications.map { it.clubId }.distinct().chunked(30)) {
+            try {
+                val snapshot = firestore.collection("clubs").whereIn(FieldPath.documentId(), ids).get().await()
+                for (doc in snapshot.documents) {
+                    (doc.get("name") as? String)?.takeIf { it.isNotBlank() }?.let { names[doc.id] = it }
+                }
+            } catch (_: FirebaseFirestoreException) {
+                // A failed name lookup should still leave application decisions readable.
+            }
+        }
+        applications.firstOrNull()?.let { sameUser(it.applicantId) }
+        applications.map { it.copy(clubName = names[it.clubId]) }
     }
 
     override suspend fun publishPromotion(clubId: String, title: String, body: String, postId: String): String = operation {

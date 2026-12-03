@@ -21,4 +21,4 @@ data class ChatRoom(val id: String, val clubId: String, val participantIds: List
 data class Message(val id: String, val senderId: String, val text: String, val createdAtMillis: Long?)
 data class ClubRequest(val id: String, val applicantId: String, val name: String, val purpose: String, val status: RequestStatus,
     val createdAtMillis: Long? = null, val reviewedBy: String? = null, val reviewedAtMillis: Long? = null)
-data class MembershipApplication(val id: String, val clubId: String, val applicantId: String, val introduction: String, val status: RequestStatus)
+data class MembershipApplication(val id: String, val clubId: String, val applicantId: String, val introduction: String, val status: RequestStatus, val clubName: String? = null)
