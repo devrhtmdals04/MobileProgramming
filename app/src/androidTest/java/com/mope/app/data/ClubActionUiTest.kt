@@ -3,6 +3,11 @@ package com.mope.app.data
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.firebase.FirebaseApp
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.tasks.await
+import org.junit.Assert.assertEquals
 import com.mope.app.BuildConfig
 import com.mope.app.MainActivity
 import com.mope.app.MopeApplication
@@ -90,8 +95,37 @@ class ClubActionUiTest {
             tap("신청서 제출하기", scroll = true)
             awaitText("필수 항목, 30자 이상 지원 동기, 일정 참여와 동의를 확인해 주세요.")
             fill(" ".repeat(30), reason)
-            tap("신청서 제출하기", scroll = true)
+            val store = FirebaseFirestore.getInstance(FirebaseApp.getInstance("mope-emulator"))
+            ui.onNodeWithText("신청서 제출하기").performScrollTo().performTouchInput { doubleClick() }
+            try {
+                runBlocking { store.disableNetwork().await() }
+                tap("뒤로")
+            } finally {
+                runBlocking { store.enableNetwork().await() }
+            }
+            tap("가입 신청하기")
+            // If the interruption preceded the commit, the form must allow a fresh submission.
+            ui.waitUntil(15000) {
+                ui.onAllNodesWithText("신청 접수").fetchSemanticsNodes().isNotEmpty() ||
+                    ui.onAllNodesWithText("신청서 제출하기").fetchSemanticsNodes().isNotEmpty()
+            }
+            if (ui.onAllNodesWithText("신청서 제출하기").fetchSemanticsNodes().isNotEmpty()) {
+                fill("이름", "회원")
+                fill("소속 학과", "컴퓨터학부")
+                fill("010-0000-0000", "010-0000-0000")
+                fill("함께하고 싶은 이유를 적어 주세요", reason)
+                tap("모집 일정에 참여할 수 있어요. *", scroll = true)
+                tap("개인정보 수집·이용 및 동아리 제공에 동의해요. (필수)", scroll = true)
+                tap("신청서 제출하기", scroll = true)
+            }
             awaitText("신청 접수")
+            runBlocking {
+                val uid = requireNotNull(auth.currentUser.first()).id
+                val documents = store.collection("membershipApplications")
+                    .whereEqualTo("applicantId", uid).get(Source.SERVER).await().documents.filter { it.getString("clubId") == id }
+                assertEquals(listOf("${id}__${uid}"), documents.map { it.id })
+                assertEquals("pending", documents.single().getString("status"))
+            }
             tap("뒤로")
             tap("뒤로")
             tap("마이")
