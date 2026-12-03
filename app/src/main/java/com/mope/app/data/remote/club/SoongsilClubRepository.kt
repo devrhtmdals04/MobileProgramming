@@ -42,7 +42,7 @@ class SoongsilClubRepository : ClubRepository {
                     clubs += Club("ssu-$sourceId", name, category,
                         "숭실대학교 동아리연합회에 공개된 $category 동아리입니다.",
                         "모집 여부와 활동 안내는 공식 소개에서 확인해 주세요.", "",
-                        sourceUrl = "https://clubunion.ssu.ac.kr/clubs/$sourceId")
+                        kind = "중앙동아리", sourceUrl = "https://clubunion.ssu.ac.kr/clubs/$sourceId")
                 }
                 page++
             } while (result.optBoolean("hasNext"))

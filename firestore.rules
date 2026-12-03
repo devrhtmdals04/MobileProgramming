@@ -104,6 +104,7 @@ service cloud.firestore {
         && validChatId(request.auth.uid) && validChatId(request.resource.data.clubId)
         && id == request.resource.data.clubId + '__' + request.auth.uid
         && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && nonBlankText(get(/databases/$(database)/documents/clubs/$(request.resource.data.clubId)).data.adminId, 128)
         && get(/databases/$(database)/documents/clubs/$(request.resource.data.clubId)).data.get('recruiting', true) == true
         && request.resource.data.keys().hasOnly(['applicantId', 'clubId', 'introduction', 'status', 'createdAt'])
         && nonBlankText(request.resource.data.introduction, 1000)

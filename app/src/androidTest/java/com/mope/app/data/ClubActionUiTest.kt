@@ -39,7 +39,7 @@ class ClubActionUiTest {
                 auth.completeProfile("관리자")
                 seedClub(id, name, auth.currentUser.first { it != null }!!.id)
             }
-            tap("동아리 이름, 관심 분야로 찾아보세요")
+            tap("동아리 이름, 관심 분야로 찾아보세요", scroll = true)
             tap(name, scroll = true)
             tap("홍보글 작성")
             awaitText("홍보글 등록")
@@ -70,6 +70,15 @@ class ClubActionUiTest {
             fill("함께하고 싶은 이유를 적어 주세요", "동아리 회원들과 매주 함께 모여 다양한 프로젝트를 진행하며 배우고 싶습니다.")
             tap("모집 일정에 참여할 수 있어요. *", scroll = true)
             tap("개인정보 수집·이용 및 동아리 제공에 동의해요. (필수)", scroll = true)
+            fill("010-0000-0000", "문자")
+            tap("신청서 제출하기", scroll = true)
+            awaitText("연락처를 010 휴대전화 번호 또는 국가번호를 포함한 형식으로 입력해 주세요.")
+            fill("문자", "010-0000-0000")
+            val reason = "동아리 회원들과 매주 함께 모여 다양한 프로젝트를 진행하며 배우고 싶습니다."
+            fill(reason, " ".repeat(30))
+            tap("신청서 제출하기", scroll = true)
+            awaitText("필수 항목, 30자 이상 지원 동기, 일정 참여와 동의를 확인해 주세요.")
+            fill(" ".repeat(30), reason)
             tap("신청서 제출하기", scroll = true)
             awaitText("신청 접수")
             tap("뒤로")
@@ -79,7 +88,7 @@ class ClubActionUiTest {
             ui.waitUntil(15000) { ui.onAllNodesWithText("신청 접수 · 이름: 회원", substring = true).fetchSemanticsNodes().isNotEmpty() }
             tap("뒤로")
             tap("발견")
-            tap("동아리 이름, 관심 분야로 찾아보세요")
+            tap("동아리 이름, 관심 분야로 찾아보세요", scroll = true)
             tap(name, scroll = true)
             tap("질문하기")
             awaitText("궁금한 점을 남겨 주세요")

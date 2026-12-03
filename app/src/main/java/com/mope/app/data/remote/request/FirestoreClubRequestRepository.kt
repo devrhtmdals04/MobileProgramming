@@ -74,7 +74,10 @@ class FirestoreClubRequestRepository(
         firestore.runTransaction { tx ->
             sameUser(uid)
             if (tx.get(ref).exists()) fail(RequestFailureReason.CONFLICT)
-            if (!tx.get(firestore.collection("clubs").document(clubId)).exists()) fail(RequestFailureReason.NOT_FOUND)
+            val club = tx.get(firestore.collection("clubs").document(clubId))
+            if (!club.exists()) fail(RequestFailureReason.NOT_FOUND)
+            if (club.getString("adminId").isNullOrBlank() || club.getBoolean("recruiting") == false)
+                fail(RequestFailureReason.PERMISSION_DENIED)
             tx.set(ref, mapOf("clubId" to clubId, "applicantId" to uid, "introduction" to text,
                 "status" to "pending", "createdAt" to FieldValue.serverTimestamp()))
         }.await()

@@ -48,8 +48,6 @@ import com.mope.app.ui.components.quietClick
 import com.mope.app.ui.components.RecommendCount
 import com.mope.app.ui.components.StateContent
 import com.mope.app.ui.components.UnderlineTabs
-import com.mope.app.ui.components.categoryForKind
-import com.mope.app.ui.components.clubKind
 import com.mope.app.ui.components.focusLabel
 import com.mope.app.domain.recruitStatusLabel
 import com.mope.app.ui.screens.home.coverFor
@@ -88,7 +86,7 @@ fun SearchScreen(
     var focus by rememberSaveable { mutableStateOf("") }
     var recruitFilter by rememberSaveable { mutableStateOf("전체") }
     var sort by rememberSaveable { mutableStateOf("관련도순") }
-    val selectedKind = kindTabs.indexOfFirst { categoryForKind(it) == category }.let { if (it < 0) 0 else it }
+    val selectedKind = kindTabs.indexOfFirst { it == (category ?: "전체") }.let { if (it < 0) 0 else it }
     val detailCount = (if (category != null) 1 else 0) + (if (focus.isNotEmpty()) 1 else 0) + (if (recruitFilter != "전체") 1 else 0)
     fun resetFilters() {
         beginnerOnly = false
@@ -102,7 +100,7 @@ fun SearchScreen(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Column(Modifier.padding(horizontal = 24.dp).padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 GrooSearchField(query, onQuery, "이름, 취미동아리, 모집 중처럼 찾아보세요")
-                UnderlineTabs(kindTabs, selectedKind) { index -> onCategory(categoryForKind(kindTabs[index])) }
+                UnderlineTabs(kindTabs, selectedKind) { index -> onCategory(kindTabs[index].takeUnless { it == "전체" }) }
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp), verticalAlignment = Alignment.CenterVertically) {
                     Pill("모집 중", recruitFilter == "모집 중") { recruitFilter = if (recruitFilter == "모집 중") "전체" else "모집 중" }
                     Pill("초보 가능", beginnerOnly) { beginnerOnly = !beginnerOnly }
@@ -174,7 +172,7 @@ private fun relevance(club: Club, query: String): Int {
     }
 }
 
-private fun tagLabels(club: Club) = listOf(clubKind(club.category), focusLabel(club.focus), recruitStatusLabel(club.recruiting))
+private fun tagLabels(club: Club) = listOf(club.kind, focusLabel(club.focus), recruitStatusLabel(club.recruiting))
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -193,7 +191,7 @@ private fun TagSearch(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("태그로 찾기", color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-        TagGroup("모임 구분", kindTabs, kind) { onKind(categoryForKind(it)) }
+        TagGroup("모임 구분", kindTabs, kind) { onKind(it.takeUnless { label -> label == "전체" }) }
         TagGroup("활동 성격", listOf("전체", "취미동아리", "학술동아리"), if (focus.isEmpty()) "전체" else focusLabel(focus)) {
             onFocus(when (it) {
                 "학술동아리" -> "학술"
@@ -249,7 +247,7 @@ private fun SearchResult(club: Club, image: Int, saved: Boolean, onSave: () -> U
             }
             Column(Modifier.clickable(onClick = onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(club.description, color = GrooInk, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2)
-                Text("${clubKind(club.category)} · ${focusLabel(club.focus)} · ${club.recruitment}", color = GrooMuted, fontSize = 12.sp)
+                Text("${club.kind} · ${focusLabel(club.focus)} · ${club.recruitment}", color = GrooMuted, fontSize = 12.sp)
                 RecommendCount(club.recommendations)
                 GrooBadge(recruitStatusLabel(club.recruiting), if (club.recruiting == true) GrooBlueChip else GrooField, if (club.recruiting == true) GrooBlue else GrooMuted)
             }

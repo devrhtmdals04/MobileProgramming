@@ -253,7 +253,6 @@ private fun openDiscover(nav: NavHostController) {
     nav.navigate("home") {
         popUpTo("home") { saveState = true }
         launchSingleTop = true
-        restoreState = true
     }
 }
 
@@ -282,7 +281,7 @@ private fun MopeScaffold(
                                         nav.navigate(tab.route) {
                                             popUpTo("home") { saveState = true }
                                             launchSingleTop = true
-                                            restoreState = true
+                                            restoreState = tab.route != "home"
                                         }
                                     }
                                 },
@@ -343,9 +342,11 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
         }
     }
     composable("saved") {
-        val clubs by remember(repository) { repository.observeClubs().catch { emit(emptyList()) } }
-            .collectAsStateWithLifecycle(emptyList())
-        SavedScreen(clubs, savedIds(), onToggleSave, { nav.navigate("club/${Uri.encode(it)}") }, onBrowse = { openDiscover(nav) })
+        var retry by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+        val clubs by remember(repository, retry) {
+            com.mope.app.ui.screens.home.savedDirectoryState(repository.observeClubs())
+        }.collectAsStateWithLifecycle(com.mope.app.ui.components.LoadState.Loading)
+        SavedScreen(clubs, { retry++ }, savedIds(), onToggleSave, { nav.navigate("club/${Uri.encode(it)}") }, onBrowse = { openDiscover(nav) })
     }
     composable("survey") {
         val uid = authRepository?.let { remember(it) { it.currentUser }.collectAsStateWithLifecycle(null).value?.id }

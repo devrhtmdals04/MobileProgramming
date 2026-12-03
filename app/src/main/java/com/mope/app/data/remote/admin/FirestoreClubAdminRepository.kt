@@ -173,6 +173,7 @@ class FirestoreClubAdminRepository(
         doc.getString("adminId") ?: fail(RequestFailureReason.INVALID_DATA),
         if (includeDemoClub && doc.id == "photo") null else doc.getString("sourceUrl") ?: fail(RequestFailureReason.INVALID_DATA),
         focus = doc.getString("focus") ?: "취미", recruiting = doc.getBoolean("recruiting") ?: true,
+        kind = if (doc.id == "photo" || doc.id.startsWith("ssu-")) "중앙동아리" else "모임 유형 미확인",
         recommendations = (doc.getLong("recommendations") ?: 0L).toInt())
 
     private fun requireUser() = sessionUid() ?: fail(RequestFailureReason.UNAUTHENTICATED)

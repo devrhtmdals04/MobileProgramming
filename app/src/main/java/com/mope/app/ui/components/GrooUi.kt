@@ -338,24 +338,9 @@ fun GrooScreen(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
     Column(modifier.fillMaxWidth().background(GrooBackground), content = content)
 }
 
-fun clubKind(category: String): String = when (category) {
-    "문화" -> "중앙동아리"
-    "학술" -> "과/단과대 동아리"
-    "운동" -> "소모임"
-    else -> category
-}
-
 fun focusLabel(focus: String): String = if (focus == "학술") "학술동아리" else "취미동아리"
 
 
-
-fun categoryForKind(kind: String?): String? = when (kind) {
-    "중앙동아리" -> "문화"
-    "과/단과대 동아리" -> "학술"
-    "소모임" -> "운동"
-    null, "전체" -> null
-    else -> kind
-}
 
 @Composable
 fun MetaText(text: String, size: TextUnit = 11.sp, color: Color = GrooMuted) {

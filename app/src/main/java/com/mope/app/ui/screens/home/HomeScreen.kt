@@ -53,7 +53,6 @@ import com.mope.app.ui.components.RecommendCount
 import com.mope.app.ui.components.LoadState
 import com.mope.app.ui.components.StateContent
 import com.mope.app.ui.components.UnderlineTabs
-import com.mope.app.ui.components.clubKind
 import com.mope.app.ui.components.focusLabel
 import com.mope.app.domain.recruitStatusLabel
 import com.mope.app.ui.theme.GrooBackground
@@ -123,7 +122,7 @@ fun HomeScreen(
             }
             StateContent(state, onRetry) { posts ->
                 val selected = kinds[kind]
-                val visible = posts.filter { selected == "전체" || clubKind(clubs.find { club -> club.id == it.clubId }?.category ?: "") == selected }
+                val visible = posts.filter { selected == "전체" || clubs.find { club -> club.id == it.clubId }?.kind == selected }
                     .let { list ->
                         if (sort == "이름순") list.sortedWith { left, right ->
                             val leftName = clubs.find { it.id == left.clubId }?.name ?: left.title
@@ -134,8 +133,8 @@ fun HomeScreen(
                 if (visible.isEmpty()) Text("이 구분의 모임이 아직 없어요.", color = GrooMuted, fontSize = 13.sp)
                 visible.forEach { post ->
                     val club = clubs.find { it.id == post.clubId }
-                    val compact = clubKind(club?.category ?: "") == "소모임" || clubKind(club?.category ?: "") == "과/단과대 동아리"
-                    if (compact && club != null) CompactCard(club, post, onPromotion)
+                    val compact = club?.kind == "소모임" || club?.kind == "과/단과대 동아리"
+                    if (compact) CompactCard(club, post, onPromotion)
                     else FeatureCard(post, club, post.clubId in savedIds, { onToggleSave(post.clubId) }) { onPromotion(post.id) }
                 }
             }
@@ -163,7 +162,7 @@ private fun FeatureCard(post: Promotion, club: Club?, saved: Boolean, onSave: ()
             }
         }
         Column(Modifier.clickable(onClick = onClick).padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text("${club?.let { "${clubKind(it.category)} · ${focusLabel(it.focus)}" } ?: "모임"} · ${club?.name ?: post.clubId}", color = GrooMuted, fontSize = 11.sp)
+            Text("${club?.let { "${it.kind} · ${focusLabel(it.focus)}" } ?: "모임"} · ${club?.name ?: post.clubId}", color = GrooMuted, fontSize = 11.sp)
             Text(post.title, color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 25.sp)
             Text(post.body, color = GrooMuted, fontSize = 11.sp)
             RecommendCount(club?.recommendations ?: 0)
@@ -180,7 +179,7 @@ private fun CompactCard(club: Club, post: Promotion, onPromotion: (String) -> Un
     ) {
         Image(painterResource(coverFor(club.id)), club.name, Modifier.size(width = 86.dp, height = 94.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("${clubKind(club.category)} · ${focusLabel(club.focus)} · ${club.name}", color = GrooMuted, fontSize = 11.sp)
+            Text("${club.kind} · ${focusLabel(club.focus)} · ${club.name}", color = GrooMuted, fontSize = 11.sp)
             Text(post.title, color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 GrooBadge(recruitStatusLabel(club.recruiting), closed = club.recruiting != true)

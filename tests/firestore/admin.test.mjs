@@ -156,3 +156,12 @@ test('수요조사 응답과 합계는 함께 반영되고 개인 참여 내역�
   await assertSucceeds(respond('alice', 1, false));
   await assertSucceeds(respond('bob', 0, false));
 });
+
+test('관리자가 없는 동아리에는 가입 신청을 접수하지 않는다', async () => {
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'clubs/ssu-19'), {name: '미연결', adminId: '', recruiting: true});
+  });
+  await assertFails(setDoc(doc(db('bob'), 'membershipApplications/ssu-19__bob'), {
+    clubId: 'ssu-19', applicantId: 'bob', introduction: '지원합니다', status: 'pending', createdAt: serverTimestamp()
+  }));
+});

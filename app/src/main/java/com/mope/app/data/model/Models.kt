@@ -14,6 +14,7 @@ data class Club(
     val focus: String = "취미",
     val recruiting: Boolean? = null,
     val recommendations: Int = 0,
+    val kind: String = "모임 유형 미확인",
 )
 data class Promotion(val id: String, val clubId: String, val title: String, val body: String, val authorId: String = "")
 data class ChatRoom(val id: String, val clubId: String, val participantIds: List<String>)

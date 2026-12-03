@@ -22,12 +22,17 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import com.mope.app.ui.components.LoadState
+import com.mope.app.ui.components.StateContent
 import androidx.compose.runtime.Composable
 import com.mope.app.R
 import com.mope.app.data.model.Club
 import com.mope.app.ui.components.EmptyHint
 import com.mope.app.ui.components.GrooEmptyState
-import com.mope.app.ui.components.clubKind
 import com.mope.app.ui.components.focusLabel
 import com.mope.app.ui.components.quietClick
 import com.mope.app.ui.components.RecommendCount
@@ -37,11 +42,20 @@ import com.mope.app.ui.theme.GrooBlue
 import com.mope.app.ui.theme.GrooInk
 import com.mope.app.ui.theme.GrooMuted
 
+internal fun savedDirectoryState(clubs: Flow<List<Club>>): Flow<LoadState<List<Club>>> =
+    clubs.map<List<Club>, LoadState<List<Club>>> { LoadState.Content(it) }
+        .onStart { emit(LoadState.Loading) }
+        .catch { emit(LoadState.Error("찜한 모임을 불러오지 못했어요.")) }
+
 @Composable
-fun SavedScreen(clubs: List<Club>, savedIds: Set<String>, onToggleSave: (String) -> Unit, onClub: (String) -> Unit, onBrowse: () -> Unit = {}) {
-    val saved = clubs.filter { it.id in savedIds }
+fun SavedScreen(state: LoadState<List<Club>>, onRetry: () -> Unit, savedIds: Set<String>, onToggleSave: (String) -> Unit, onClub: (String) -> Unit, onBrowse: () -> Unit = {}) {
     Column(Modifier.fillMaxSize().background(GrooBackground).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("찜한 모임", color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+        if (state !is LoadState.Content) {
+            StateContent(state, onRetry) {}
+            return@Column
+        }
+        val saved = state.value.filter { it.id in savedIds }
         if (saved.isEmpty()) {
             GrooEmptyState(
                 R.drawable.ic_bookmark,
@@ -64,7 +78,7 @@ fun SavedScreen(clubs: List<Club>, savedIds: Set<String>, onToggleSave: (String)
                 Image(painterResource(coverFor(club.id)), club.name, Modifier.size(86.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(club.name, color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("${clubKind(club.category)} · ${focusLabel(club.focus)} · ${recruitStatusLabel(club.recruiting)}", color = GrooMuted, fontSize = 12.sp)
+                    Text("${club.kind} · ${focusLabel(club.focus)} · ${recruitStatusLabel(club.recruiting)}", color = GrooMuted, fontSize = 12.sp)
                     RecommendCount(club.recommendations)
                 }
                 androidx.compose.material3.Icon(

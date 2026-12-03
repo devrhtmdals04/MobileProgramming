@@ -69,6 +69,7 @@ fun ClubActionScreen(clubId: String?, publish: Boolean, uid: String?, directory:
                     club == null -> Text("동아리를 찾을 수 없어요.")
                     existing != null && !publish -> { Text(club.name); Text(membershipStatus(existing.status)); Text(existing.introduction) }
                     publish && club.adminId != uid -> Text("이 동아리의 관리자만 홍보글을 작성할 수 있어요.")
+                    !publish && club.adminId.isBlank() -> Text("관리자 연결 후 가입을 신청할 수 있어요.")
                     !publish && club.recruiting != true -> Text(com.mope.app.domain.recruitStatusLabel(club.recruiting))
                     else -> ClubActionForm(club, publish, requests, onBack)
                 }
@@ -137,7 +138,7 @@ private fun ApplyForm(club: Club, requests: RequestRepository, onBack: () -> Uni
     val years = listOf("1학년", "2학년", "3학년", "4학년", "대학원")
     val introduction = listOf(
         "이름: $name", "학과: $department", "학년: $year", "연락처: $phone",
-        "정기 모임: 참여 가능", "지원 동기: $motivation",
+        "정기 모임: 참여 가능", "지원 동기: ${motivation.trim()}",
     ).joinToString("\n")
     if (done) {
         FormNotice(true, false, feedback, onBack)
@@ -163,7 +164,7 @@ private fun ApplyForm(club: Club, requests: RequestRepository, onBack: () -> Uni
         Text("가입 안내와 첫 모임 공지에만 사용돼요.", style = MaterialTheme.typography.bodySmall)
         com.mope.app.ui.components.GrooLabel("지원 동기 *")
         com.mope.app.ui.components.GrooTextField(motivation, { if (it.length <= 500) motivation = it }, "함께하고 싶은 이유를 적어 주세요", enabled = !busy, singleLine = false, minHeight = 132.dp)
-        Text("최소 30자 이상 작성해 주세요.          ${motivation.length} / 500", style = MaterialTheme.typography.bodySmall)
+        Text("최소 30자 이상 작성해 주세요.          ${motivation.trim().length} / 500", style = MaterialTheme.typography.bodySmall)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.clickable { schedule = !schedule }) {
             com.mope.app.ui.components.GrooIcon(com.mope.app.R.drawable.ic_circle_check, null, 20.dp, if (schedule) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
             Text("${club.recruitment} 일정에 참여할 수 있어요. *", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
@@ -179,8 +180,12 @@ private fun ApplyForm(club: Club, requests: RequestRepository, onBack: () -> Uni
         Text("결과는 마이의 내 가입 신청에서 확인할 수 있어요.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
         com.mope.app.ui.components.GrooButton(if (busy) "제출 중…" else "신청서 제출하기", {
             if (busy) return@GrooButton
-            if (name.isBlank() || department.isBlank() || phone.isBlank() || motivation.length !in 30..500 || !schedule || !agreed) {
+            if (name.isBlank() || department.isBlank() || phone.isBlank() || motivation.trim().length !in 30..500 || !schedule || !agreed) {
                 feedback = "필수 항목, 30자 이상 지원 동기, 일정 참여와 동의를 확인해 주세요."
+                return@GrooButton
+            }
+            if (com.mope.app.domain.AuthInput.normalizedPhoneOrNull(phone) == null) {
+                feedback = "연락처를 010 휴대전화 번호 또는 국가번호를 포함한 형식으로 입력해 주세요."
                 return@GrooButton
             }
             if (introduction.length > 1000) {

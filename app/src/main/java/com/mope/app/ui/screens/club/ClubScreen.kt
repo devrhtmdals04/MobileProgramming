@@ -60,7 +60,6 @@ import com.mope.app.ui.components.GrooOutlineButton
 import com.mope.app.ui.components.GrooTextField
 import com.mope.app.ui.components.LoadState
 import com.mope.app.ui.components.StateContent
-import com.mope.app.ui.components.clubKind
 import com.mope.app.ui.components.focusLabel
 import com.mope.app.domain.recruitStatusLabel
 import com.mope.app.ui.components.quietClick
@@ -194,7 +193,7 @@ private fun ColumnScope.ClubDetailBody(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    GrooBadge(clubKind(detail.club.category), GrooField, GrooMuted)
+                    GrooBadge(detail.club.kind, GrooField, GrooMuted)
                     val focus = focusLabel(detail.club.focus)
                     val status = recruitStatusLabel(detail.club.recruiting)
                     val open = detail.club.recruiting == true
@@ -354,7 +353,7 @@ private fun RecruitSection(detail: ClubDetail, body: String) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text("이번 모집 안내", color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Fact("모임 구분", clubKind(detail.club.category))
+        Fact("모임 구분", detail.club.kind)
         Fact("활동 성격", focusLabel(detail.club.focus))
         Fact("모집 상태", recruitStatusLabel(detail.club.recruiting))
         Fact("모집 안내", detail.club.recruitment)
