@@ -162,7 +162,8 @@ class FirestoreClubAdminRepository(
         doc.getString("description") ?: fail(RequestFailureReason.INVALID_DATA),
         doc.getString("recruitment") ?: fail(RequestFailureReason.INVALID_DATA),
         doc.getString("adminId") ?: fail(RequestFailureReason.INVALID_DATA),
-        doc.getString("sourceUrl") ?: fail(RequestFailureReason.INVALID_DATA))
+        doc.getString("sourceUrl") ?: fail(RequestFailureReason.INVALID_DATA),
+        recommendations = (doc.getLong("recommendations") ?: 0L).toInt())
 
     private fun requireUser() = sessionUid() ?: fail(RequestFailureReason.UNAUTHENTICATED)
     private fun sameUser(uid: String) { if (sessionUid() != uid) fail(RequestFailureReason.UNAUTHENTICATED) }

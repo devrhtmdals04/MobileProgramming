@@ -6,14 +6,29 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.ui.platform.LocalContext
 import com.mope.app.BuildConfig
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.mope.app.R
+import com.mope.app.ui.components.GrooIcon
+import com.mope.app.ui.components.quietClick
+import com.mope.app.ui.theme.GrooBackground
+import com.mope.app.ui.theme.GrooBlue
+import com.mope.app.ui.theme.GrooLine
+import com.mope.app.ui.theme.GrooMuted
+import com.mope.app.ui.theme.GrooWhite
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -58,17 +73,21 @@ import com.mope.app.ui.screens.club.ClubScreen
 import com.mope.app.ui.screens.club.ClubViewModel
 import com.mope.app.ui.screens.home.HomeScreen
 import com.mope.app.ui.screens.home.HomeViewModel
+import com.mope.app.ui.screens.home.SavedScreen
+import com.mope.app.ui.screens.home.SurveyScreen
 import com.mope.app.ui.screens.request.RequestScreen
 import com.mope.app.ui.screens.search.SearchScreen
 import com.mope.app.ui.screens.search.SearchViewModel
 
+private data class MainTab(val route: String, val label: String, val icon: Int)
+
 private val mainTabs = listOf(
-    "home" to "홈",
-    "search" to "탐색",
-    "chats" to "대화",
-    "requests" to "개설",
-    "profile" to "내 정보",
+    MainTab("home", "발견", R.drawable.ic_compass),
+    MainTab("saved", "찜한 모임", R.drawable.ic_bookmark),
+    MainTab("chats", "메시지", R.drawable.ic_message),
+    MainTab("profile", "마이", R.drawable.ic_user),
 )
+private val tabbedRoutes = mainTabs.map { it.route } + listOf("search", "survey")
 
 @Composable
 fun MopeNavHost(
@@ -100,7 +119,9 @@ private fun AuthenticatedMopeNavHost(
     val activity = LocalContext.current.findActivity()
     val authSession by authViewModel.session.collectAsStateWithLifecycle()
     var mockExploring by rememberSaveable { mutableStateOf(false) }
+    var savedIds by rememberSaveable { mutableStateOf(listOf<String>()) }
     val route = currentRoute(nav)
+    val greeting = (authSession as? AuthSessionUiState.SignedIn)?.user?.displayName ?: "방문자"
 
     LaunchedEffect(authSession, mockExploring, route) {
         when {
@@ -123,11 +144,7 @@ private fun AuthenticatedMopeNavHost(
         }
     }
 
-    MopeScaffold(
-        route = route,
-        title = if (authSession is AuthSessionUiState.SignedIn) "GRU" else "GRU · 둘러보기",
-        nav = nav,
-    ) {
+    MopeScaffold(route = route, nav = nav) {
         NavHost(navController = nav, startDestination = "auth") {
             composable("auth") {
                 val form by authViewModel.form.collectAsStateWithLifecycle()
@@ -149,7 +166,10 @@ private fun AuthenticatedMopeNavHost(
                     },
                 )
             }
-            clubRoutes(nav, repository, authRepository, clubRequestRepository, clubAdminRepository, chatRepository) {
+            clubRoutes(nav, repository, authRepository, clubRequestRepository, clubAdminRepository, chatRepository,
+                savedIds = { savedIds.toSet() }, onToggleSave = { id ->
+                    savedIds = if (id in savedIds) savedIds - id else savedIds + id
+                }, greeting = greeting) {
                 mockExploring = false
                 nav.navigate("auth") { popUpTo(nav.graph.id) { inclusive = true } }
             }
@@ -158,11 +178,13 @@ private fun AuthenticatedMopeNavHost(
                     user = (authSession as? AuthSessionUiState.SignedIn)?.user,
                     onHistory = { nav.navigate("memberships") },
                     onManageClubs = if (clubAdminRepository != null) ({ nav.navigate("club-admin") }) else null,
+                    onSurvey = { nav.navigate("survey") },
+                    onRequests = { nav.navigate("requests") },
                     onSignOut = {
                         mockExploring = false
                         authViewModel.signOut()
                     },
-                    onExitMock = if (authSession !is AuthSessionUiState.SignedIn) {
+                    onLogin = if (authSession !is AuthSessionUiState.SignedIn) {
                         {
                             mockExploring = false
                             nav.navigate("auth") {
@@ -182,7 +204,8 @@ private fun AuthenticatedMopeNavHost(
 private fun MockMopeNavHost(repository: ClubRepository) {
     val nav = rememberNavController()
     val route = currentRoute(nav)
-    MopeScaffold(route = route, title = "GRU · Mock 미리보기", nav = nav) {
+    var savedIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    MopeScaffold(route = route, nav = nav) {
         NavHost(navController = nav, startDestination = "auth") {
             composable("auth") {
                 AuthScreen(
@@ -191,7 +214,9 @@ private fun MockMopeNavHost(repository: ClubRepository) {
                     },
                 )
             }
-            clubRoutes(nav, repository)
+            clubRoutes(nav, repository, savedIds = { savedIds.toSet() }, onToggleSave = { id ->
+                savedIds = if (id in savedIds) savedIds - id else savedIds + id
+            })
             composable("profile") {
                 ProfileScreen(
                     user = null,
@@ -200,7 +225,7 @@ private fun MockMopeNavHost(repository: ClubRepository) {
                             popUpTo(nav.graph.id) { inclusive = true }
                         }
                     },
-                    onExitMock = {
+                    onLogin = {
                         nav.navigate("auth") {
                             popUpTo(nav.graph.id) { inclusive = true }
                         }
@@ -217,45 +242,60 @@ private fun currentRoute(nav: NavHostController): String? {
     return entry?.destination?.route
 }
 
+private fun openDiscover(nav: NavHostController) {
+    nav.navigate("home") {
+        popUpTo("home") { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
 @Composable
 private fun MopeScaffold(
     route: String?,
-    title: String,
     nav: NavHostController,
     content: @Composable () -> Unit,
 ) {
     Scaffold(
-        topBar = {
-            if (route != "auth") {
-                Surface {
-                    Text(title, Modifier.statusBarsPadding().padding(horizontal = 16.dp))
-                }
-            }
-        },
+        containerColor = GrooBackground,
         bottomBar = {
-            if (mainTabs.any { it.first == route }) {
-                NavigationBar {
-                    mainTabs.forEach { (target, label) ->
-                        NavigationBarItem(
-                            selected = route == target,
-                            onClick = {
-                                if (route != target) {
-                                    nav.navigate(target) {
-                                        popUpTo("home") { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
+            if (route in tabbedRoutes) {
+                Column(Modifier.fillMaxWidth().background(GrooWhite)) {
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(GrooLine))
+                    Row(
+                        Modifier.fillMaxWidth().height(65.dp).padding(horizontal = 24.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        mainTabs.forEach { tab ->
+                            val selected = route == tab.route || (tab.route == "home" && route in listOf("search", "survey"))
+                            Column(
+                                Modifier.width(65.dp).quietClick {
+                                    if (route != tab.route) {
+                                        nav.navigate(tab.route) {
+                                            popUpTo("home") { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
-                                }
-                            },
-                            icon = { Text(label.take(1)) },
-                            label = { Text(label) },
-                        )
+                                },
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                GrooIcon(tab.icon, tab.label, 22.dp, if (selected) GrooBlue else GrooMuted)
+                                Text(
+                                    tab.label,
+                                    color = if (selected) GrooBlue else GrooMuted,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            }
+                        }
                     }
                 }
             }
         },
     ) { padding ->
-        Box(Modifier.padding(padding), content = { content() })
+        Box(Modifier.padding(padding).background(GrooBackground), content = { content() })
     }
 }
 
@@ -266,6 +306,9 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
     clubRequestRepository: RequestRepository? = null,
     clubAdminRepository: ClubAdminRepository? = null,
     chatRepository: ChatRepository? = null,
+    savedIds: () -> Set<String> = { emptySet() },
+    onToggleSave: (String) -> Unit = {},
+    greeting: String = "방문자",
     onLogin: () -> Unit = { nav.navigate("auth") { popUpTo(nav.graph.id) { inclusive = true } } },
 ) {
     composable("home") {
@@ -273,7 +316,18 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
             factory = viewModelFactory { initializer { HomeViewModel(repository) } },
         )
         val state by vm.state.collectAsStateWithLifecycle()
-        HomeScreen(state, vm::reload) { nav.navigate("promotion/${Uri.encode(it)}") }
+        val clubs by remember(repository) { repository.observeClubs().catch { emit(emptyList()) } }
+            .collectAsStateWithLifecycle(emptyList())
+        HomeScreen(state, vm::reload, { nav.navigate("promotion/${Uri.encode(it)}") }, clubs, greeting, savedIds(), onToggleSave,
+            onSearch = { nav.navigate("search") }, onSurvey = { nav.navigate("survey") })
+    }
+    composable("saved") {
+        val clubs by remember(repository) { repository.observeClubs().catch { emit(emptyList()) } }
+            .collectAsStateWithLifecycle(emptyList())
+        SavedScreen(clubs, savedIds(), onToggleSave, { nav.navigate("club/${Uri.encode(it)}") }, onBrowse = { openDiscover(nav) })
+    }
+    composable("survey") {
+        SurveyScreen({ nav.popBackStack() }) { nav.navigate("requests") }
     }
     composable("search") {
         val vm: SearchViewModel = viewModel(
@@ -284,7 +338,9 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
         val category by vm.category.collectAsStateWithLifecycle()
         val categories by vm.categories.collectAsStateWithLifecycle()
         SearchScreen(state, query, category, vm::setQuery, vm::setCategory, vm::reload,
-            onClub = { nav.navigate("club/${Uri.encode(it)}") }, categories = categories)
+            onClub = { nav.navigate("club/${Uri.encode(it)}") }, categories = categories,
+            onBack = { nav.popBackStack() }, savedIds = savedIds(), onToggleSave = onToggleSave,
+            onSurvey = { nav.navigate("survey") })
     }
     listOf("club", "promotion").forEach { kind ->
         composable("$kind/{id}") { backStack ->
@@ -305,6 +361,9 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
                 onPublish = { nav.navigate("publish/${Uri.encode(it)}") },
                 onRetry = vm::retry,
                 onAdminRequest = if (clubAdminRepository != null) ({ id -> nav.navigate("admin-apply/${Uri.encode(id)}") }) else null,
+                savedIds = savedIds(),
+                onToggleSave = onToggleSave,
+                onUpdateTags = { clubId, focus, recruiting -> vm.updateTags(clubId, focus, recruiting, user?.id) },
             )
         }
     }
@@ -324,7 +383,7 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
         }
     }
     composable("chats") {
-        if (authRepository == null || chatRepository == null) ChatListScreen()
+        if (authRepository == null || chatRepository == null) ChatListScreen(onBrowse = { openDiscover(nav) })
         else ChatListRoute(authRepository, chatRepository) { state, retry ->
             val clubs by remember(repository) { repository.observeClubs().catch { emit(emptyList()) } }
                 .collectAsStateWithLifecycle(emptyList())
@@ -336,12 +395,11 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
                         Text(if (error.requiresSignIn) "로그인" else "다시 시도")
                     }
                 }
-                if (state.isEmpty) Text("아직 대화가 없어요. 동아리 소개에서 관리자에게 문의해 보세요.")
-                state.rooms.forEach { room ->
-                    OutlinedButton(onClick = { nav.navigate("room/${Uri.encode(room.id)}") }) {
-                        Text(clubs.find { it.id == room.clubId }?.name ?: room.clubId)
-                    }
-                }
+                ChatListScreen(
+                    state.rooms.map { room -> room.id to (clubs.find { it.id == room.clubId }?.name ?: room.clubId) },
+                    onOpen = { nav.navigate("room/${Uri.encode(it)}") },
+                    onBrowse = { openDiscover(nav) },
+                )
             }
         }
     }
@@ -352,7 +410,10 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
             else {
                 val target = clubId?.let { ChatTarget.Club(it) } ?: ChatTarget.Room(entry.arguments?.getString("roomId").orEmpty())
                 ChatRoomRoute(target, authRepository, chatRepository) { state, actions ->
-                    LiveChatScreen(state, actions, { nav.popBackStack() }, onLogin)
+                    val clubs by remember(repository) { repository.observeClubs().catch { emit(emptyList()) } }
+                        .collectAsStateWithLifecycle(emptyList())
+                    val club = clubs.find { it.id == clubId }
+                    LiveChatScreen(state, actions, { nav.popBackStack() }, onLogin, club?.name ?: "동아리", club?.recruitment ?: "모집 문의")
                 }
             }
         }

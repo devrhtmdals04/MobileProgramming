@@ -7,4 +7,5 @@ import kotlinx.coroutines.flow.Flow
 interface ClubRepository {
     fun observeClubs(): Flow<List<Club>>
     fun observePromotions(): Flow<List<Promotion>>
+    suspend fun updateTags(clubId: String, focus: String, recruiting: Boolean) {}
 }

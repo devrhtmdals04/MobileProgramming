@@ -119,7 +119,8 @@ class FirestoreClubRequestRepository(
         awaitClose { auth.removeAuthStateListener(listener) }
     }.distinctUntilChanged().flatMapLatest { uid ->
         if (uid == null) flowOf(emptyList()) else observe({ doc ->
-            Promotion(doc.id, requiredText(doc, "clubId"), requiredText(doc, "title"), requiredText(doc, "body"))
+            Promotion(doc.id, requiredText(doc, "clubId"), requiredText(doc, "title"), requiredText(doc, "body"),
+                doc.getString("authorId").orEmpty())
         }) { firestore.collection("promotions").orderBy("createdAt", Query.Direction.DESCENDING).limit(20) }
             .catch { error ->
                 if (sessionUid() != uid) emit(emptyList()) else throw error

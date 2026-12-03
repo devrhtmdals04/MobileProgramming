@@ -1,10 +1,23 @@
 package com.mope.app.ui.screens.request
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mope.app.data.model.Club
 import com.mope.app.data.model.ClubRequest
@@ -65,6 +78,11 @@ fun ClubActionScreen(clubId: String?, publish: Boolean, uid: String?, directory:
 
 @Composable
 private fun ClubActionForm(club: Club, publish: Boolean, requests: RequestRepository, onBack: () -> Unit) {
+    if (publish) PublishForm(club, requests, onBack) else ApplyForm(club, requests, onBack)
+}
+
+@Composable
+private fun PublishForm(club: Club, requests: RequestRepository, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     var title by rememberSaveable { mutableStateOf("") }
     var body by rememberSaveable { mutableStateOf("") }
@@ -72,44 +90,153 @@ private fun ClubActionForm(club: Club, publish: Boolean, requests: RequestReposi
     var busy by remember { mutableStateOf(false) }
     var done by rememberSaveable { mutableStateOf(false) }
     var feedback by remember { mutableStateOf("") }
-    val limit = if (publish) 5000 else 1000
-    Text(club.name)
+    Text(club.name, style = MaterialTheme.typography.titleLarge)
     if (!done) {
-        if (publish) OutlinedTextField(title, { title = it }, enabled = !busy,
-            singleLine = true, label = { Text("홍보글 제목 (최대 100자)") }, isError = title.length > 100)
-        OutlinedTextField(body, { body = it }, enabled = !busy, minLines = 3, isError = body.length > limit,
-            label = { Text(if (publish) "홍보 내용" else "자기소개") }, supportingText = { Text("${body.length} / $limit") })
-        Button(enabled = !busy, onClick = {
-            if (busy) return@Button
-            if (body.isBlank() || body.length > limit || publish && (title.isBlank() || title.length > 100)) {
+        com.mope.app.ui.components.GrooLabel("홍보글 제목")
+        com.mope.app.ui.components.GrooTextField(title, { title = it }, "최대 100자", enabled = !busy)
+        com.mope.app.ui.components.GrooLabel("홍보 내용")
+        com.mope.app.ui.components.GrooTextField(body, { body = it }, "모임 소개", enabled = !busy, singleLine = false, minHeight = 132.dp)
+        Text("${body.length} / 5000", style = MaterialTheme.typography.bodySmall)
+        com.mope.app.ui.components.GrooButton(if (busy) "제출 중…" else "홍보글 등록", {
+            if (busy) return@GrooButton
+            if (title.isBlank() || title.length > 100 || body.isBlank() || body.length > 5000) {
                 feedback = "필수 입력란과 글자 수를 확인해 주세요."
-                return@Button
+                return@GrooButton
             }
             busy = true
             feedback = ""
             scope.launch {
                 try {
-                    if (publish) {
-                        val id = postId ?: requests.newRequestId().also { postId = it }
-                        requests.publishPromotion(club.id, title, body, id)
-                    } else requests.applyToClub(club.id, body)
+                    val id = postId ?: requests.newRequestId().also { postId = it }
+                    requests.publishPromotion(club.id, title, body, id)
                     done = true
                 } catch (e: CancellationException) { throw e }
-                catch (e: RequestFailure) {
-                    feedback = when (e.reason) {
-                        RequestFailureReason.CONFLICT -> if (publish) "같은 요청으로 등록된 글이 있어요. 홈에서 확인해 주세요." else "이미 신청했어요. 내 가입 신청에서 확인해 주세요."
-                        RequestFailureReason.PERMISSION_DENIED -> "권한이 없어 제출할 수 없어요. 로그인 계정을 확인해 주세요."
-                        RequestFailureReason.NOT_FOUND -> "등록된 동아리를 찾을 수 없어요."
-                        else -> "제출을 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요."
-                    }
-                } finally { busy = false }
+                catch (e: RequestFailure) { feedback = requestFeedback(e, true) }
+                finally { busy = false }
             }
-        }) { Text(if (busy) "제출 중…" else if (publish) "홍보글 등록" else "가입 신청 제출") }
+        }, enabled = !busy)
     }
+    FormNotice(done, publish = true, feedback, onBack)
+}
+
+@Composable
+private fun ApplyForm(club: Club, requests: RequestRepository, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var name by rememberSaveable { mutableStateOf("") }
+    var department by rememberSaveable { mutableStateOf("") }
+    var year by rememberSaveable { mutableStateOf("1학년") }
+    var phone by rememberSaveable { mutableStateOf("") }
+    var experience by rememberSaveable { mutableStateOf("처음이에요") }
+    var motivation by rememberSaveable { mutableStateOf("") }
+    var camera by rememberSaveable { mutableStateOf("휴대폰으로 시작하고 싶어요") }
+    var schedule by rememberSaveable { mutableStateOf(true) }
+    var agreed by rememberSaveable { mutableStateOf(true) }
+    var yearMenu by remember { mutableStateOf(false) }
+    var cameraMenu by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    var done by rememberSaveable { mutableStateOf(false) }
+    var feedback by remember { mutableStateOf("") }
+    val years = listOf("1학년", "2학년", "3학년", "4학년", "대학원")
+    val cameras = listOf("휴대폰으로 시작하고 싶어요", "디지털카메라", "필름카메라", "아직 없어요")
+    if (done) {
+        FormNotice(true, false, feedback, onBack)
+        return
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Text("${club.name}에 나를 소개해 주세요", style = MaterialTheme.typography.headlineMedium)
+        Text("작성한 내용은 ${club.name} 관리자에게만 전달돼요.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        com.mope.app.ui.components.GrooLabel("이름 *")
+        com.mope.app.ui.components.GrooTextField(name, { name = it }, "이름", enabled = !busy)
+        com.mope.app.ui.components.GrooLabel("소속 학과 *")
+        com.mope.app.ui.components.GrooTextField(department, { department = it }, "소속 학과", enabled = !busy)
+        com.mope.app.ui.components.GrooLabel("학년 *")
+        Box {
+            com.mope.app.ui.components.GrooTextField(year, {}, year, enabled = false)
+            Box(Modifier.matchParentSize().clickable { yearMenu = true })
+            DropdownMenu(yearMenu, { yearMenu = false }) {
+                years.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { year = item; yearMenu = false }) }
+            }
+        }
+        com.mope.app.ui.components.GrooLabel("연락처 *")
+        com.mope.app.ui.components.GrooTextField(phone, { phone = it }, "010-0000-0000", enabled = !busy)
+        Text("가입 안내와 첫 모임 공지에만 사용돼요.", style = MaterialTheme.typography.bodySmall)
+        com.mope.app.ui.components.GrooLabel("사진을 얼마나 찍어보셨나요? *")
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            listOf("처음이에요", "가끔 찍어요", "자주 찍어요").forEach { option ->
+                val selected = experience == option
+                Text(
+                    if (selected) "✓ $option" else option,
+                    modifier = Modifier.weight(1f).border(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+                        .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.08f) else MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+                        .clickable { experience = option }.padding(vertical = 12.dp),
+                    textAlign = TextAlign.Center,
+                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        com.mope.app.ui.components.GrooLabel("지원 동기 *")
+        com.mope.app.ui.components.GrooTextField(motivation, { if (it.length <= 500) motivation = it }, "함께하고 싶은 이유를 적어 주세요", enabled = !busy, singleLine = false, minHeight = 132.dp)
+        Text("최소 30자 이상 작성해 주세요.          ${motivation.length} / 500", style = MaterialTheme.typography.bodySmall)
+        com.mope.app.ui.components.GrooLabel("주로 사용하고 싶은 카메라")
+        Box {
+            com.mope.app.ui.components.GrooTextField(camera, {}, camera, enabled = false)
+            Box(Modifier.matchParentSize().clickable { cameraMenu = true })
+            DropdownMenu(cameraMenu, { cameraMenu = false }) {
+                cameras.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { camera = item; cameraMenu = false }) }
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.clickable { schedule = !schedule }) {
+            com.mope.app.ui.components.GrooIcon(com.mope.app.R.drawable.ic_circle_check, null, 20.dp, if (schedule) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+            Text("${club.recruitment} 일정에 참여할 수 있어요. *", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.clickable { agreed = !agreed }) {
+            com.mope.app.ui.components.GrooIcon(com.mope.app.R.drawable.ic_square_check, null, 19.dp, if (agreed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
+            Text("개인정보 수집·이용 및 동아리 제공에 동의해요. (필수)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+            com.mope.app.ui.components.GrooIcon(com.mope.app.R.drawable.ic_chevron_right, null, 16.dp, MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Text("수집 항목: 이름, 소속, 연락처 및 지원 내용\n이용 목적: 가입 심사 및 결과 안내", style = MaterialTheme.typography.bodySmall)
+        if (feedback.isNotEmpty()) Text(feedback, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+        Text("신청 결과는 그루 메시지로 알려드려요.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
+        com.mope.app.ui.components.GrooButton(if (busy) "제출 중…" else "신청서 제출하기", {
+            if (busy) return@GrooButton
+            if (name.isBlank() || department.isBlank() || phone.isBlank() || motivation.length !in 30..500 || !schedule || !agreed) {
+                feedback = "필수 항목, 30자 이상 지원 동기, 일정 참여와 동의를 확인해 주세요."
+                return@GrooButton
+            }
+            val introduction = listOf(
+                "이름: $name", "학과: $department", "학년: $year", "연락처: $phone",
+                "경험: $experience", "카메라: $camera", "정기 모임: 참여 가능", "지원 동기: $motivation",
+            ).joinToString("\n").take(1000)
+            busy = true
+            feedback = ""
+            scope.launch {
+                try {
+                    requests.applyToClub(club.id, introduction)
+                    done = true
+                } catch (e: CancellationException) { throw e }
+                catch (e: RequestFailure) { feedback = requestFeedback(e, false) }
+                finally { busy = false }
+            }
+        }, enabled = !busy, leading = {
+            com.mope.app.ui.components.GrooIcon(com.mope.app.R.drawable.ic_arrow_right, null, 19.dp, androidx.compose.ui.graphics.Color.White)
+        })
+    }
+}
+
+@Composable
+private fun FormNotice(done: Boolean, publish: Boolean, feedback: String, onBack: () -> Unit) {
     if (done || feedback.isNotEmpty()) Text(if (done) {
         if (publish) "홍보글을 등록했어요." else "가입 신청이 접수됐어요."
     } else feedback, Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     if (done) TextButton(onClick = onBack) { Text("동아리로 돌아가기") }
+}
+
+private fun requestFeedback(e: RequestFailure, publish: Boolean) = when (e.reason) {
+    RequestFailureReason.CONFLICT -> if (publish) "같은 요청으로 등록된 글이 있어요. 홈에서 확인해 주세요." else "이미 신청했어요. 내 가입 신청에서 확인해 주세요."
+    RequestFailureReason.PERMISSION_DENIED -> "권한이 없어 제출할 수 없어요. 로그인 계정을 확인해 주세요."
+    RequestFailureReason.NOT_FOUND -> "등록된 동아리를 찾을 수 없어요."
+    else -> "제출을 확인하지 못했어요. 연결을 확인하고 다시 시도해 주세요."
 }
 
 @Composable

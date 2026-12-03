@@ -7,9 +7,21 @@ import com.mope.app.data.model.Promotion
 import com.mope.app.data.repository.ClubRepository
 import com.mope.app.ui.components.LoadState
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
 
 data class ClubDetail(val club: Club, val promotion: Promotion? = null)
-class ClubViewModel(repository: ClubRepository, id: String, isPromotion: Boolean) : ViewModel() {
+class ClubViewModel(private val repository: ClubRepository, private val id: String, private val isPromotion: Boolean) : ViewModel() {
+    fun updateTags(clubId: String, focus: String, recruiting: Boolean, editorId: String?) {
+        if (editorId.isNullOrBlank()) return
+        viewModelScope.launch {
+            val club = repository.observeClubs().first().find { it.id == clubId } ?: return@launch
+            val post = if (isPromotion) repository.observePromotions().first().find { it.id == id } else null
+            val author = post?.authorId?.takeIf { it.isNotBlank() }
+                ?: if (!isPromotion) club.adminId.takeIf { it.isNotBlank() } else null
+            if (editorId != author) return@launch
+            repository.updateTags(clubId, focus, recruiting)
+        }
+    }
     private val refresh = MutableStateFlow(0)
     fun retry() { refresh.value++ }
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
