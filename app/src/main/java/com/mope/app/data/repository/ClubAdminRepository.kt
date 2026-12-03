@@ -28,5 +28,6 @@ interface ClubAdminRepository {
      * Approval and first ownership assignment are atomic; an existing owner cannot be replaced.
      */
     suspend fun review(applicationId: String, approve: Boolean, officialClub: Club?, channel: String, note: String)
+    suspend fun updateTags(clubId: String, focus: String?, recruiting: Boolean?)
     suspend fun updateClub(clubId: String, description: String, recruitment: String)
 }

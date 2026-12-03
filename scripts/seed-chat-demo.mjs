@@ -38,9 +38,13 @@ try {
     const club = doc(store, 'clubs/photo');
     await runTransaction(store, async tx => {
       const existing = await tx.get(club);
-      tx.set(club, { name: '찰칵 사진부', category: '문화', description: '캠퍼스의 순간을 함께 기록해요.',
-        recruitment: '매주 목요일 · 초보 환영', recruitmentTitle: '신입 부원 모집', adminId: admin.uid,
-        createdAt: existing.get('createdAt') ?? serverTimestamp() });
+      if (existing.exists()) {
+        if (existing.get('adminId') !== admin.uid) tx.update(club, { adminId: admin.uid });
+      } else {
+        tx.set(club, { name: '찰칵 사진부', category: '문화', description: '캠퍼스의 순간을 함께 기록해요.',
+          recruitment: '매주 목요일 · 초보 환영', recruitmentTitle: '신입 부원 모집', adminId: admin.uid,
+          createdAt: serverTimestamp() });
+      }
     });
     const contact = doc(store, 'clubs', 'photo', 'publicContacts', admin.uid);
     await runTransaction(store, async tx => {

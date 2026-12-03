@@ -50,7 +50,8 @@ class FirebaseAuthRepository(
 ) : AuthRepository {
     private val mutation = Mutex()
     private val revision = MutableStateFlow(0L)
-    @Volatile private var lastCodeRequest: Pair<String, PhoneAuthProvider.ForceResendingToken>? = null
+    // Firebase can reuse a completed SMS challenge when two accounts alternate on one device.
+    private val resendTokens = android.util.LruCache<String, PhoneAuthProvider.ForceResendingToken>(8)
 
     init {
         // 앱의 명시적 로그아웃을 SDK의 이전 영속 세션보다 우선한다.
@@ -98,7 +99,7 @@ class FirebaseAuthRepository(
             }
             override fun onCodeSent(id: String, token: PhoneAuthProvider.ForceResendingToken) {
                 if (isActive) {
-                    lastCodeRequest = normalized to token
+                    resendTokens.put(normalized, token)
                     trySend(PhoneCodeEvent.CodeSent(id))
                 }
             }
@@ -109,7 +110,7 @@ class FirebaseAuthRepository(
                 .setPhoneNumber(normalized)
                 .setTimeout(60L, TimeUnit.SECONDS)
                 .setCallbacks(callbacks)
-            lastCodeRequest?.takeIf { it.first == normalized }?.let { options.setForceResendingToken(it.second) }
+            resendTokens.get(normalized)?.let { options.setForceResendingToken(it) }
             if (activity != null) options.setActivity(activity)
             PhoneAuthProvider.verifyPhoneNumber(options.build())
         } catch (failure: Exception) { close(AuthFailure(authFailureReason(failure), failure)) }

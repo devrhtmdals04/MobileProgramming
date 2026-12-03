@@ -21,6 +21,12 @@ class FilterClubsTest {
         assertEquals(listOf("run"), filterClubs(MockData.clubs, "모집 마감", null).map { it.id })
         assertEquals(listOf("photo"), filterClubs(MockData.clubs, "중앙동아리", null).map { it.id })
     }
+    @Test fun unknownRecruitmentIsNeitherOpenNorClosed() {
+        val unknown = MockData.clubs.first().copy(recruiting = null, description = "지난 학기 모집 중 안내")
+        assertTrue(filterClubs(listOf(unknown), "모집 중", null).isEmpty())
+        assertTrue(filterClubs(listOf(unknown), "모집 마감", null).isEmpty())
+        assertEquals(listOf(unknown), filterClubs(listOf(unknown), "모집 여부 미확인", null))
+    }
     @Test fun matchesLatinLettersIgnoringCase() {
         val clubs = listOf(MockData.clubs.first().copy(name = "Photo Club"))
         assertEquals(clubs, filterClubs(clubs, "PHOTO", null))

@@ -119,7 +119,12 @@ private fun AuthenticatedMopeNavHost(
     val activity = LocalContext.current.findActivity()
     val authSession by authViewModel.session.collectAsStateWithLifecycle()
     var mockExploring by rememberSaveable { mutableStateOf(false) }
-    var savedIds by rememberSaveable { mutableStateOf(listOf<String>()) }
+    val uid = (authSession as? AuthSessionUiState.SignedIn)?.user?.id
+    val prefs = LocalContext.current.getSharedPreferences("saved-clubs", Context.MODE_PRIVATE)
+    val accountKey = uid?.let { "user-$it" } ?: "guest"
+    val savedState = remember(accountKey) { mutableStateOf(prefs.getStringSet(accountKey, emptySet()).orEmpty().toSet()) }
+    val currentSaved by androidx.compose.runtime.rememberUpdatedState(savedState)
+    val currentAccount by androidx.compose.runtime.rememberUpdatedState(accountKey)
     val route = currentRoute(nav)
     val greeting = (authSession as? AuthSessionUiState.SignedIn)?.user?.displayName ?: "방문자"
 
@@ -167,8 +172,10 @@ private fun AuthenticatedMopeNavHost(
                 )
             }
             clubRoutes(nav, repository, authRepository, clubRequestRepository, clubAdminRepository, chatRepository,
-                savedIds = { savedIds.toSet() }, onToggleSave = { id ->
-                    savedIds = if (id in savedIds) savedIds - id else savedIds + id
+                savedIds = { currentSaved.value }, onToggleSave = { id ->
+                    val ids = currentSaved.value
+                    currentSaved.value = if (id in ids) ids - id else ids + id
+                    prefs.edit().putStringSet(currentAccount, currentSaved.value).apply()
                 }, greeting = greeting) {
                 mockExploring = false
                 nav.navigate("auth") { popUpTo(nav.graph.id) { inclusive = true } }
@@ -319,7 +326,21 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
         val clubs by remember(repository) { repository.observeClubs().catch { emit(emptyList()) } }
             .collectAsStateWithLifecycle(emptyList())
         HomeScreen(state, vm::reload, { nav.navigate("promotion/${Uri.encode(it)}") }, clubs, greeting, savedIds(), onToggleSave,
-            onSearch = { nav.navigate("search") }, onSurvey = { nav.navigate("survey") })
+            onNotifications = { nav.navigate("notifications") }, onSearch = { nav.navigate("search") }, onSurvey = { nav.navigate("survey") })
+    }
+    composable("notifications") {
+        val uid = authRepository?.let { remember(it) { it.currentUser }.collectAsStateWithLifecycle(null).value?.id }
+        Column {
+            com.mope.app.ui.components.GrooHeader("알림", { nav.popBackStack() })
+            androidx.compose.runtime.key(uid) {
+                if (uid == null || clubRequestRepository == null) Text("로그인하면 알림을 확인할 수 있어요.")
+                else {
+                    val clubs by remember(repository, uid) { repository.observeClubs().catch { emit(emptyList()) } }
+                        .collectAsStateWithLifecycle(emptyList())
+                    com.mope.app.ui.screens.home.MembershipNotifications(clubRequestRepository, clubs) { nav.navigate("memberships") }
+                }
+            }
+        }
     }
     composable("saved") {
         val clubs by remember(repository) { repository.observeClubs().catch { emit(emptyList()) } }
@@ -327,7 +348,10 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
         SavedScreen(clubs, savedIds(), onToggleSave, { nav.navigate("club/${Uri.encode(it)}") }, onBrowse = { openDiscover(nav) })
     }
     composable("survey") {
-        SurveyScreen({ nav.popBackStack() }) { nav.navigate("requests") }
+        val uid = authRepository?.let { remember(it) { it.currentUser }.collectAsStateWithLifecycle(null).value?.id }
+        androidx.compose.runtime.key(uid) {
+            SurveyScreen(clubRequestRepository.takeIf { uid != null }, { nav.popBackStack() }) { nav.navigate("requests") }
+        }
     }
     composable("search") {
         val vm: SearchViewModel = viewModel(
@@ -357,7 +381,15 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
                 { nav.popBackStack() },
                 { nav.navigate("chat/${Uri.encode(it)}") },
                 { nav.navigate("apply/${Uri.encode(it)}") },
+                tagUpdateFailed = vm.tagUpdateFailed.collectAsStateWithLifecycle().value,
                 currentUid = user?.id,
+                comments = { clubId ->
+                    val uid = user?.id
+                    if (uid != null && clubRequestRepository != null) androidx.compose.runtime.key(uid, clubId) {
+                        com.mope.app.ui.screens.club.ClubComments(clubId, uid, clubRequestRepository)
+                    } else Text("로그인 후 댓글을 이용할 수 있어요.")
+                },
+                onReview = if (clubRequestRepository == null) null else ({ id -> nav.navigate("review/${Uri.encode(id)}") }),
                 onPublish = { nav.navigate("publish/${Uri.encode(it)}") },
                 onRetry = vm::retry,
                 onAdminRequest = if (clubAdminRepository != null) ({ id -> nav.navigate("admin-apply/${Uri.encode(id)}") }) else null,
@@ -412,11 +444,16 @@ private fun androidx.navigation.NavGraphBuilder.clubRoutes(
                 ChatRoomRoute(target, authRepository, chatRepository) { state, actions ->
                     val clubs by remember(repository) { repository.observeClubs().catch { emit(emptyList()) } }
                         .collectAsStateWithLifecycle(emptyList())
-                    val club = clubs.find { it.id == clubId }
+                    val roomClubId = clubId ?: state.roomId?.substringBefore("__")
+                    val club = clubs.find { it.id == roomClubId }
                     LiveChatScreen(state, actions, { nav.popBackStack() }, onLogin, club?.name ?: "동아리", club?.recruitment ?: "모집 문의")
                 }
             }
         }
+    }
+    composable("review/{clubId}") { entry ->
+        if (clubRequestRepository != null) com.mope.app.ui.screens.request.MembershipReview(
+            entry.arguments?.getString("clubId").orEmpty(), clubRequestRepository, { nav.popBackStack() })
     }
     composable("requests") { entry ->
         if (authRepository != null && clubRequestRepository != null) {

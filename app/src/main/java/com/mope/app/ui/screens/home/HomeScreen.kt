@@ -1,11 +1,5 @@
 package com.mope.app.ui.screens.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,7 +8,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,13 +29,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.activity.compose.BackHandler
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mope.app.data.repository.RequestRepository
+import kotlinx.coroutines.flow.catch
+import com.mope.app.data.model.RequestStatus
 import com.mope.app.R
 import com.mope.app.data.model.Club
 import com.mope.app.data.model.Promotion
@@ -58,7 +55,7 @@ import com.mope.app.ui.components.StateContent
 import com.mope.app.ui.components.UnderlineTabs
 import com.mope.app.ui.components.clubKind
 import com.mope.app.ui.components.focusLabel
-import com.mope.app.ui.components.recruitStatusLabel
+import com.mope.app.domain.recruitStatusLabel
 import com.mope.app.ui.theme.GrooBackground
 import com.mope.app.ui.theme.GrooBlue
 import com.mope.app.ui.theme.GrooBlueWash
@@ -86,14 +83,12 @@ fun HomeScreen(
     greeting: String = "방문자",
     savedIds: Set<String> = emptySet(),
     onToggleSave: (String) -> Unit = {},
+    onNotifications: () -> Unit = {},
     onSearch: () -> Unit = {},
     onSurvey: () -> Unit = {},
 ) {
     var kind by rememberSaveable { mutableIntStateOf(0) }
     var sort by rememberSaveable { mutableStateOf("추천순") }
-    var showNotifications by rememberSaveable { mutableStateOf(false) }
-    BackHandler(enabled = showNotifications) { showNotifications = false }
-    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(GrooBackground).verticalScroll(rememberScrollState())) {
         Row(Modifier.fillMaxWidth().height(57.dp).padding(horizontal = 24.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("그루", color = GrooBlue, fontWeight = FontWeight.Bold, fontSize = 25.sp)
@@ -101,7 +96,7 @@ fun HomeScreen(
             Text("숭실대학교", color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             GrooIcon(R.drawable.ic_chevron_down, null, 14.dp, GrooInk)
             Box(Modifier.weight(1f))
-            GrooIcon(R.drawable.ic_bell, "알림", 22.dp, GrooInk, Modifier.quietClick { showNotifications = true })
+            GrooIcon(R.drawable.ic_bell, "알림", 22.dp, GrooInk, Modifier.quietClick(onClick = onNotifications))
         }
         Column(Modifier.padding(horizontal = 24.dp).padding(top = 14.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -117,7 +112,7 @@ fun HomeScreen(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("새로운 취향이 자라는 가을", color = GrooBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     val posts = (state as? LoadState.Content)?.value
-                    val count = posts?.count { post -> clubs.find { it.id == post.clubId }?.recruiting != false }
+                    val count = posts?.map { it.clubId }?.distinct()?.count { id -> clubs.any { it.id == id && it.recruiting == true } }
                     Text(if (count == null) "지금 모집 중인 모임을 만나보세요" else "지금 모집 중인 ${count}개의 모임을 만나보세요", color = GrooBlue, fontSize = 11.sp)
                 }
                 GrooIcon(R.drawable.ic_sprout, null, 31.dp, GrooBlue)
@@ -146,35 +141,6 @@ fun HomeScreen(
             }
         }
     }
-    AnimatedVisibility(visible = showNotifications, enter = fadeIn(tween(200)), exit = fadeOut(tween(180))) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).quietClick { showNotifications = false })
-    }
-    AnimatedVisibility(
-        visible = showNotifications,
-        modifier = Modifier.align(Alignment.CenterEnd),
-        enter = slideInHorizontally(tween(280)) { it },
-        exit = slideOutHorizontally(tween(220)) { it },
-    ) {
-        NotificationPanel { showNotifications = false }
-    }
-    }
-}
-
-@Composable
-private fun NotificationPanel(onClose: () -> Unit) {
-    Column(Modifier.fillMaxHeight().width(312.dp).background(GrooWhite)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 22.dp, end = 12.dp, top = 18.dp, bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("알림", color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
-            GrooIcon(R.drawable.ic_circle_x, "닫기", 20.dp, GrooMuted, Modifier.quietClick(onClick = onClose))
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(GrooLine))
-        Box(Modifier.fillMaxSize().padding(horizontal = 22.dp), contentAlignment = Alignment.Center) {
-            Text("알림이 없어요.", color = GrooMuted, fontSize = 14.sp)
-        }
-    }
 }
 
 @Composable
@@ -188,7 +154,7 @@ private fun FeatureCard(post: Promotion, club: Club?, saved: Boolean, onSave: ()
                 Modifier.fillMaxSize().clickable(onClick = onClick),
                 contentScale = ContentScale.Crop,
             )
-            GrooBadge(recruitStatusLabel(club?.recruiting ?: true), closed = club?.recruiting == false, modifier = Modifier.align(Alignment.TopStart).padding(12.dp))
+            GrooBadge(recruitStatusLabel(club?.recruiting), closed = club?.recruiting != true, modifier = Modifier.align(Alignment.TopStart).padding(12.dp))
             Box(
                 Modifier.align(Alignment.TopEnd).padding(12.dp).size(40.dp).clip(CircleShape).background(GrooWhite).quietClick(onClick = onSave),
                 contentAlignment = Alignment.Center,
@@ -217,7 +183,7 @@ private fun CompactCard(club: Club, post: Promotion, onPromotion: (String) -> Un
             Text("${clubKind(club.category)} · ${focusLabel(club.focus)} · ${club.name}", color = GrooMuted, fontSize = 11.sp)
             Text(post.title, color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                GrooBadge(recruitStatusLabel(club.recruiting), closed = !club.recruiting)
+                GrooBadge(recruitStatusLabel(club.recruiting), closed = club.recruiting != true)
                 RecommendCount(club.recommendations)
             }
         }
@@ -241,4 +207,27 @@ private fun GrooBadge(text: String, modifier: Modifier = Modifier, closed: Boole
 @Composable
 private fun HomePreview() = MopeTheme {
     HomeScreen(LoadState.Content(MockData.promotions), {}, {}, MockData.clubs, "지우")
+}
+
+@Composable
+fun MembershipNotifications(repository: RequestRepository, clubs: List<Club>, onHistory: () -> Unit) {
+    var retry by remember { mutableIntStateOf(0) }
+    var failed by remember { mutableStateOf(false) }
+    val applications by remember(repository, retry) {
+        repository.observeMyApplications().catch { failed = true }
+    }.collectAsStateWithLifecycle(null)
+    val decisions = applications.orEmpty().filter { it.status != RequestStatus.PENDING }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        when {
+            failed -> Text("알림을 불러오지 못했어요. 다시 시도", Modifier.clickable { failed = false; retry++ })
+            applications == null -> Text("알림을 불러오는 중이에요.")
+            decisions.isEmpty() -> Text("아직 가입 심사 결과가 없어요.")
+            else -> decisions.forEach { application ->
+                val name = clubs.find { it.id == application.clubId }?.name ?: application.clubId
+                val result = if (application.status == RequestStatus.APPROVED) "승인" else "반려"
+                Text("$name 가입 신청이 ${result}됐어요.", Modifier.fillMaxWidth().clickable(onClick = onHistory).padding(8.dp))
+            }
+        }
+    }
 }

@@ -16,6 +16,7 @@ class FirestoreClubAdminRepository(
     private val auth: FirebaseAuth,
     private val firestore: FirebaseFirestore,
     private val sessionUid: () -> String? = { auth.currentUser?.uid },
+    private val includeDemoClub: Boolean = false,
 ) : ClubAdminRepository {
     override suspend fun isOperator(): Boolean = operation {
         val uid = requireUser()
@@ -43,7 +44,7 @@ class FirestoreClubAdminRepository(
         awaitClose { auth.removeAuthStateListener(listener) }
     }.distinctUntilChanged().flatMapLatest { uid ->
         if (uid == null) flowOf(emptyList()) else listen(firestore.collection("clubs"), uid).map { docs ->
-            docs.filter { it.id.matches(Regex("ssu-[1-9][0-9]{0,8}")) }.map(::club)
+            docs.filter { includeDemoClub && it.id == "photo" || it.id.matches(Regex("ssu-[1-9][0-9]{0,8}")) }.map(::club)
         }
     }
 
@@ -108,6 +109,14 @@ class FirestoreClubAdminRepository(
         sameUser(reviewer)
     }
 
+    override suspend fun updateTags(clubId: String, focus: String?, recruiting: Boolean?) = operation {
+        val fields = mutableMapOf<String, Any>("updatedAt" to FieldValue.serverTimestamp())
+        focus?.let { fields["focus"] = it }
+        recruiting?.let { fields["recruiting"] = it }
+        firestore.collection("clubs").document(clubId).update(fields).await()
+        Unit
+    }
+
     override suspend fun updateClub(clubId: String, description: String, recruitment: String) = operation {
         ClubAdminInput.sourceUrl(clubId)
         val uid = requireUser()
@@ -162,7 +171,8 @@ class FirestoreClubAdminRepository(
         doc.getString("description") ?: fail(RequestFailureReason.INVALID_DATA),
         doc.getString("recruitment") ?: fail(RequestFailureReason.INVALID_DATA),
         doc.getString("adminId") ?: fail(RequestFailureReason.INVALID_DATA),
-        doc.getString("sourceUrl") ?: fail(RequestFailureReason.INVALID_DATA),
+        if (includeDemoClub && doc.id == "photo") null else doc.getString("sourceUrl") ?: fail(RequestFailureReason.INVALID_DATA),
+        focus = doc.getString("focus") ?: "취미", recruiting = doc.getBoolean("recruiting") ?: true,
         recommendations = (doc.getLong("recommendations") ?: 0L).toInt())
 
     private fun requireUser() = sessionUid() ?: fail(RequestFailureReason.UNAUTHENTICATED)

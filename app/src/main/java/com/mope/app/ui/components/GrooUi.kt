@@ -189,10 +189,10 @@ fun GrooButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 }
 
 @Composable
-fun GrooOutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun GrooOutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Box(
         modifier.height(54.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, GrooLine, RoundedCornerShape(12.dp))
-            .background(GrooWhite).clickable(onClick = onClick),
+            .background(GrooWhite).clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(text, color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 15.sp)
@@ -347,7 +347,7 @@ fun clubKind(category: String): String = when (category) {
 
 fun focusLabel(focus: String): String = if (focus == "학술") "학술동아리" else "취미동아리"
 
-fun recruitStatusLabel(recruiting: Boolean): String = if (recruiting) "모집 중" else "모집 마감"
+
 
 fun categoryForKind(kind: String?): String? = when (kind) {
     "중앙동아리" -> "문화"

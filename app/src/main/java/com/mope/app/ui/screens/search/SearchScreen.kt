@@ -51,7 +51,7 @@ import com.mope.app.ui.components.UnderlineTabs
 import com.mope.app.ui.components.categoryForKind
 import com.mope.app.ui.components.clubKind
 import com.mope.app.ui.components.focusLabel
-import com.mope.app.ui.components.recruitStatusLabel
+import com.mope.app.domain.recruitStatusLabel
 import com.mope.app.ui.screens.home.coverFor
 import com.mope.app.ui.theme.GrooBackground
 import com.mope.app.ui.theme.GrooBlue
@@ -251,7 +251,7 @@ private fun SearchResult(club: Club, image: Int, saved: Boolean, onSave: () -> U
                 Text(club.description, color = GrooInk, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2)
                 Text("${clubKind(club.category)} · ${focusLabel(club.focus)} · ${club.recruitment}", color = GrooMuted, fontSize = 12.sp)
                 RecommendCount(club.recommendations)
-                GrooBadge(recruitStatusLabel(club.recruiting), if (club.recruiting) GrooBlueChip else GrooField, if (club.recruiting) GrooBlue else GrooMuted)
+                GrooBadge(recruitStatusLabel(club.recruiting), if (club.recruiting == true) GrooBlueChip else GrooField, if (club.recruiting == true) GrooBlue else GrooMuted)
             }
         }
     }

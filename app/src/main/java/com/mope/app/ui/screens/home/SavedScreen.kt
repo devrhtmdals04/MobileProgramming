@@ -31,7 +31,7 @@ import com.mope.app.ui.components.clubKind
 import com.mope.app.ui.components.focusLabel
 import com.mope.app.ui.components.quietClick
 import com.mope.app.ui.components.RecommendCount
-import com.mope.app.ui.components.recruitStatusLabel
+import com.mope.app.domain.recruitStatusLabel
 import com.mope.app.ui.theme.GrooBackground
 import com.mope.app.ui.theme.GrooBlue
 import com.mope.app.ui.theme.GrooInk

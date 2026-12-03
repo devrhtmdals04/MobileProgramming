@@ -92,7 +92,7 @@ test('홍보글 등록은 연결된 관리자만 가능하고 등록 후 수정�
   await assertFails(updateDoc(ref('alice'), { title: '변경' }));
 });
 
-test('가입 신청은 존재하는 동아리에 한 번만 저장하고 본인만 조회한다', async () => {
+test('가입 신청은 존재하는 동아리에 한 번만 저장하고 해당 관리자만 심사한다', async () => {
   await apply('alice');
   await approve();
   const application = { clubId: 'ssu-1', applicantId: 'bob', introduction: '가입하고 싶어요',
@@ -106,6 +106,53 @@ test('가입 신청은 존재하는 동아리에 한 번만 저장하고 본인�
   await assertSucceeds(setDoc(ref('bob'), application));
   await assertFails(setDoc(ref('bob'), application));
   await assertSucceeds(getDocs(query(collection(db('bob'), 'membershipApplications'), where('applicantId', '==', 'bob'))));
-  await assertFails(getDoc(ref('alice')));
+  await assertSucceeds(getDoc(ref('alice')));
+  await assertSucceeds(getDocs(query(collection(db('alice'), 'membershipApplications'), where('clubId', '==', 'ssu-1'))));
+  await assertFails(getDoc(ref('outsider')));
+  await assertFails(updateDoc(ref('bob'), {status: 'approved'}));
+  await assertSucceeds(updateDoc(ref('alice'), {status: 'approved'}));
+  await assertFails(updateDoc(ref('alice'), {status: 'rejected'}));
   await assertFails(deleteDoc(ref('bob')));
+});
+
+
+test('모집 마감은 관리자가 저장하며 마감된 동아리 신청은 거절한다', async () => {
+  await apply('alice');
+  await approve();
+  const tags = {recruiting: false, updatedAt: serverTimestamp()};
+  await assertFails(updateDoc(doc(db('bob'), 'clubs/ssu-1'), tags));
+  await assertSucceeds(updateDoc(doc(db('alice'), 'clubs/ssu-1'), tags));
+  await assertSucceeds(updateDoc(doc(db('alice'), 'clubs/ssu-1'), {focus: '학술', updatedAt: serverTimestamp()}));
+  await assertFails(setDoc(doc(db('bob'), 'membershipApplications/ssu-1__bob'), {
+    clubId: 'ssu-1', applicantId: 'bob', introduction: '지원합니다', status: 'pending', createdAt: serverTimestamp()
+  }));
+});
+
+test('댓글은 로그인한 회원끼리 공유하고 작성자 위조를 거절한다', async () => {
+  const ref = uid => doc(db(uid), 'clubs/ssu-1/comments/note');
+  const comment = {authorId: 'alice', text: '반가워요', createdAt: serverTimestamp()};
+  await assertFails(setDoc(ref('bob'), comment));
+  await assertSucceeds(setDoc(ref('alice'), comment));
+  await assertSucceeds(getDoc(ref('bob')));
+  await assertFails(getDoc(ref()));
+});
+
+test('수요조사 응답과 합계는 함께 반영되고 개인 참여 내역은 본인만 읽는다', async () => {
+  const respond = (uid, count, joined) => {
+    const store = db(uid);
+    const batch = writeBatch(store);
+    const vote = doc(store, 'users', uid, 'surveyVotes', 'photo');
+    if (joined) batch.set(vote, {joined: true});
+    else batch.delete(vote);
+    batch.set(doc(store, 'surveys/photo'), {count});
+    return batch.commit();
+  };
+  await assertSucceeds(respond('alice', 1, true));
+  await assertFails(respond('alice', 2, true));
+  await assertSucceeds(respond('bob', 2, true));
+  await assertFails(getDoc(doc(db('alice'), 'users/bob/surveyVotes/photo')));
+  await assertFails(setDoc(doc(db('alice'), 'surveys/photo'), {count: 5}));
+  await assertFails(deleteDoc(doc(db('alice'), 'users/alice/surveyVotes/photo')));
+  await assertSucceeds(respond('alice', 1, false));
+  await assertSucceeds(respond('bob', 0, false));
 });

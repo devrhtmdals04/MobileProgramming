@@ -29,6 +29,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
+import com.mope.app.data.repository.RequestRepository
+import com.mope.app.data.repository.RequestFailure
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,7 +62,7 @@ import com.mope.app.ui.components.LoadState
 import com.mope.app.ui.components.StateContent
 import com.mope.app.ui.components.clubKind
 import com.mope.app.ui.components.focusLabel
-import com.mope.app.ui.components.recruitStatusLabel
+import com.mope.app.domain.recruitStatusLabel
 import com.mope.app.ui.components.quietClick
 import com.mope.app.ui.components.RecommendCount
 import com.mope.app.ui.screens.home.coverFor
@@ -74,7 +80,7 @@ import com.mope.app.ui.theme.GrooSky
 import com.mope.app.ui.theme.GrooWhite
 import com.mope.app.ui.theme.MopeTheme
 
-private data class Note(val name: String, val body: String, val mine: Boolean = false)
+
 
 @Composable
 fun ClubScreen(
@@ -88,7 +94,10 @@ fun ClubScreen(
     onRetry: () -> Unit = onBack,
     savedIds: Set<String> = emptySet(),
     onToggleSave: (String) -> Unit = {},
-    onUpdateTags: (String, String, Boolean) -> Unit = { _, _, _ -> },
+    tagUpdateFailed: Boolean = false,
+    onReview: ((String) -> Unit)? = null,
+    comments: @Composable (String) -> Unit = { Text("로그인 후 댓글을 이용할 수 있어요.") },
+    onUpdateTags: (String, String?, Boolean?) -> Unit = { _, _, _ -> },
 ) {
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
@@ -106,7 +115,7 @@ fun ClubScreen(
             val body = detail.promotion?.body ?: detail.club.description
             val linked = detail.club.adminId.isNotBlank()
             val isAdmin = currentUid == detail.club.adminId && onPublish != null
-            val canEditTags = currentUid != null && currentUid == tagAuthor(detail)
+            val canEditTags = isAdmin
             val saved = detail.club.id in savedIds
             GrooHeader("동아리 소개", onBack, "공유") {
                 val send = Intent(Intent.ACTION_SEND).apply {
@@ -126,14 +135,19 @@ fun ClubScreen(
                     null
                 },
                 onUpdateTags = { focus, recruiting -> onUpdateTags(detail.club.id, focus, recruiting) },
+                comments = { comments(detail.club.id) },
                 canEditTags = canEditTags,
                 modifier = Modifier.weight(1f),
             )
             Column(Modifier.background(GrooWhite).padding(horizontal = 20.dp, vertical = 14.dp)) {
-                if (isAdmin) GrooButton("홍보글 작성", { onPublish!!(detail.club.id) })
+                if (tagUpdateFailed) Text("변경을 저장하지 못했어요. 다시 선택해 주세요.")
+                if (isAdmin) {
+                    onReview?.let { GrooOutlineButton("가입 신청 심사", { it(detail.club.id) }) }
+                    GrooButton("홍보글 작성", { onPublish!!(detail.club.id) })
+                }
                 else Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    GrooOutlineButton(if (linked) "질문하기" else "문의 준비 중", { if (linked) onChat(detail.club.id) }, Modifier.weight(0.4f))
-                    GrooButton(if (linked) "가입 신청하기" else "가입 준비 중", { if (linked) onApply(detail.club.id) }, Modifier.weight(0.6f), enabled = linked)
+                    GrooOutlineButton(if (linked) "질문하기" else "문의 준비 중", { if (linked) onChat(detail.club.id) }, Modifier.weight(0.4f), enabled = linked)
+                    GrooButton(if (!linked) "가입 준비 중" else if (detail.club.recruiting == true) "가입 신청하기" else recruitStatusLabel(detail.club.recruiting), { if (linked) onApply(detail.club.id) }, Modifier.weight(0.6f), enabled = linked && detail.club.recruiting == true)
                 }
                 if (!linked) Text("이 동아리는 아직 그루 운영자 계정과 연결되지 않았어요.", color = GrooMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
             }
@@ -153,7 +167,8 @@ private fun ColumnScope.ClubDetailBody(
     onChat: () -> Unit,
     onOpenSource: (String) -> Unit,
     onAdminRequest: (() -> Unit)?,
-    onUpdateTags: (String, Boolean) -> Unit,
+    onUpdateTags: (String?, Boolean?) -> Unit,
+    comments: @Composable () -> Unit,
     canEditTags: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -182,13 +197,13 @@ private fun ColumnScope.ClubDetailBody(
                     GrooBadge(clubKind(detail.club.category), GrooField, GrooMuted)
                     val focus = focusLabel(detail.club.focus)
                     val status = recruitStatusLabel(detail.club.recruiting)
-                    val open = detail.club.recruiting
+                    val open = detail.club.recruiting == true
                     if (canEditTags) {
                         TagChoice(focus, listOf("취미동아리", "학술동아리"), GrooField, GrooMuted) { label ->
-                            onUpdateTags(if (label == "학술동아리") "학술" else "취미", detail.club.recruiting)
+                            onUpdateTags(if (label == "학술동아리") "학술" else "취미", null)
                         }
                         TagChoice(status, listOf("모집 중", "모집 마감"), if (open) GrooSky else GrooField, if (open) GrooBlue else GrooMuted) { label ->
-                            onUpdateTags(detail.club.focus, label == "모집 중")
+                            onUpdateTags(null, label == "모집 중")
                         }
                     } else {
                         GrooBadge(focus, GrooField, GrooMuted)
@@ -217,15 +232,10 @@ private fun ColumnScope.ClubDetailBody(
             when (tab) {
                 0 -> IntroSection(detail, body, linked, onChat, onOpenSource, onAdminRequest)
                 1 -> RecruitSection(detail, body)
-                else -> CommentBlock()
+                else -> comments()
             }
         }
     }
-}
-
-private fun tagAuthor(detail: ClubDetail): String? {
-    val postAuthor = detail.promotion?.authorId?.takeIf { it.isNotBlank() }
-    return postAuthor ?: if (detail.promotion == null) detail.club.adminId.takeIf { it.isNotBlank() } else null
 }
 
 @Composable
@@ -301,7 +311,7 @@ private fun IntroSection(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("좋은 사진보다, 함께 보는 즐거움.", color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp)
+            Text(detail.club.name, color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 28.sp)
             Text(body, color = GrooInk, fontSize = 14.sp, lineHeight = 24.sp)
             Text(detail.club.description, color = GrooMuted, fontSize = 13.sp, lineHeight = 20.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -375,43 +385,33 @@ private fun Fact(label: String, value: String) {
 }
 
 @Composable
-private fun CommentBlock() {
-    var notes by remember { mutableStateOf(listOf<Note>()) }
-    var draft by rememberSaveable { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("함께 나누는 이야기 ${notes.size}", color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        if (notes.isEmpty()) Text("아직 이야기가 없어요. 첫 댓글을 남겨 보세요.", color = GrooMuted, fontSize = 13.sp)
-        notes.forEach { note ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    Modifier.size(30.dp).clip(CircleShape).background(if (note.mine) GrooAdminBg else GrooField),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    GrooIcon(if (note.mine) R.drawable.ic_camera else R.drawable.ic_user, null, 16.dp, if (note.mine) GrooAdmin else GrooMuted)
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                        Text(note.name, color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        if (note.mine) Text("나", color = GrooAdmin, fontWeight = FontWeight.Bold, fontSize = 10.sp)
-                    }
-                    Text(note.body, color = GrooInk, fontSize = 13.sp, lineHeight = 22.sp)
-                }
+fun ClubComments(clubId: String, uid: String, repository: RequestRepository) {
+    var draft by rememberSaveable(clubId, uid) { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var retry by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val comments by remember(clubId, uid, retry) {
+        repository.observeComments(clubId).catch { error = "댓글을 불러오지 못했어요." }
+    }.collectAsStateWithLifecycle(initialValue = null)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        comments?.let { items ->
+            Text("함께 나누는 이야기 ${items.size}")
+            items.forEach { Text((if (it.authorId == uid) "나" else "회원") + " · " + it.text) }
+        }
+        if (error.isNotEmpty()) {
+            Text(error)
+            GrooOutlineButton("다시 불러오기", { error = ""; retry++ })
+        }
+        GrooTextField(draft, { if (it.length <= 500) draft = it }, "따뜻한 댓글을 남겨주세요", enabled = !busy)
+        GrooButton("등록", {
+            busy = true
+            scope.launch {
+                try { repository.postComment(clubId, draft); draft = ""; error = "" }
+                catch (e: RequestFailure) { error = "댓글을 등록하지 못했어요. 다시 시도해 주세요." }
+                finally { busy = false }
             }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            GrooTextField(draft, { draft = it }, "따뜻한 댓글을 남겨주세요", Modifier.weight(1f))
-            Text(
-                "등록",
-                color = GrooBlue,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                modifier = Modifier.clickable {
-                    if (draft.isBlank()) return@clickable
-                    notes = notes + Note("나", draft.trim(), true)
-                    draft = ""
-                },
-            )
-        }
+        }, enabled = !busy && draft.isNotBlank())
     }
 }
 

@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mope.app.R
+import com.mope.app.ui.components.Page
+import com.mope.app.ui.components.GrooOutlineButton
 import com.mope.app.ui.components.EmptyHint
 import com.mope.app.ui.components.GrooEmptyState
 import com.mope.app.ui.components.GrooHeader
@@ -102,13 +104,10 @@ fun ChatListScreen(rooms: List<Pair<String, String>> = emptyList(), onOpen: (Str
 
 @Composable
 fun ChatScreen(clubId: String, onBack: () -> Unit) {
-    LiveChatScreen(
-        ChatRoomUiState(connection = ChatConnection.FAILED, error = ChatUiError("채팅방 생성과 메시지 송수신은 아직 연결되지 않았습니다.")),
-        ChatRoomActions({}, {}, {}, {}, {}),
-        onBack,
-        {},
-        clubName = clubId,
-    )
+    Page("관리자 문의") {
+        Text("미리보기에서는 메시지를 전송할 수 없어요.")
+        GrooOutlineButton("동아리로 돌아가기", onBack)
+    }
 }
 
 @Composable

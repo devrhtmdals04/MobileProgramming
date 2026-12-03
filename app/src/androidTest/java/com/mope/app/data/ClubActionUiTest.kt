@@ -24,52 +24,153 @@ class ClubActionUiTest {
         assumeTrue(BuildConfig.BACKEND == "emulator")
         val app = ui.activity.application as MopeApplication
         val auth = requireNotNull(app.authRepository)
-        val name = "화면검증 동아리"
+        val name = "화면검증 ${System.currentTimeMillis()}"
         val id = "ssu-${System.currentTimeMillis() % 100000000 + 1}"
+        val ownerPhone = newTestPhone()
+        val memberPhone = newTestPhone()
+        fun login(phone: String) = runBlocking {
+            val code = auth.testPhoneCode(phone)
+            auth.verifyPhoneCode(code.id, code.code)
+        }
         try {
             runBlocking {
                 auth.signOut()
-                auth.createPhoneTestUser("관리자")
+                login(ownerPhone)
+                auth.completeProfile("관리자")
                 seedClub(id, name, auth.currentUser.first { it != null }!!.id)
             }
-            tap("탐색")
+            tap("동아리 이름, 관심 분야로 찾아보세요")
             tap(name, scroll = true)
-            tap("홍보글 작성", scroll = true)
+            tap("홍보글 작성")
             awaitText("홍보글 등록")
-            ui.onNode(hasSetTextAction() and hasText("홍보글 제목 (최대 100자)")).performTextReplacement("신입 모집")
-            ui.onNode(hasSetTextAction() and hasText("홍보 내용")).performTextReplacement("목요일에 만나요")
+            ui.onNode(hasSetTextAction() and hasText("최대 100자")).performTextReplacement("모집 $name")
+            ui.onNode(hasSetTextAction() and hasText("모임 소개")).performTextReplacement("목요일에 만나요")
             tap("홍보글 등록", scroll = true)
             awaitText("홍보글을 등록했어요.")
             runBlocking { auth.signOut() }
-            awaitText("전화번호로 시작하기")
-            runBlocking { auth.createPhoneTestUser("회원") }
-            tap("신입 모집", scroll = true)
+            awaitText("전화번호 인증으로 가입하고 로그인해요.")
+            login(memberPhone)
+            runBlocking { auth.completeProfile("회원") }
+            tap("모집 $name", scroll = true)
             awaitText("목요일에 만나요")
-            tap("가입 신청", scroll = true)
-            tap("가입 신청 제출", scroll = true)
-            awaitText("필수 입력란과 글자 수를 확인해 주세요.")
-            ui.onNode(hasSetTextAction() and hasText("자기소개")).performTextReplacement("함께하고 싶어요")
-            tap("가입 신청 제출", scroll = true)
-            awaitText("가입 신청이 접수됐어요.")
+            tap("찜하기", scroll = true)
+            tap("댓글", scroll = true)
+            fill("따뜻한 댓글을 남겨주세요", "첫 모임 기대해요")
+            tap("등록", scroll = true)
+            awaitText("나 · 첫 모임 기대해요")
+            tap("소개", scroll = true)
+            tap("댓글", scroll = true)
+            awaitText("나 · 첫 모임 기대해요")
+            tap("가입 신청하기")
+            tap("신청서 제출하기", scroll = true)
+            awaitText("필수 항목, 30자 이상 지원 동기, 일정 참여와 동의를 확인해 주세요.")
+            fill("이름", "회원")
+            fill("소속 학과", "컴퓨터학부")
+            fill("010-0000-0000", "010-0000-0000")
+            fill("함께하고 싶은 이유를 적어 주세요", "동아리 회원들과 매주 함께 모여 다양한 프로젝트를 진행하며 배우고 싶습니다.")
+            tap("모집 일정에 참여할 수 있어요. *", scroll = true)
+            tap("개인정보 수집·이용 및 동아리 제공에 동의해요. (필수)", scroll = true)
+            tap("신청서 제출하기", scroll = true)
+            awaitText("신청 접수")
             tap("뒤로")
             tap("뒤로")
-            tap("내 정보")
+            tap("마이")
             tap("내 가입 신청", scroll = true)
-            awaitText("신청 접수 · 함께하고 싶어요")
+            ui.waitUntil(15000) { ui.onAllNodesWithText("신청 접수 · 이름: 회원", substring = true).fetchSemanticsNodes().isNotEmpty() }
             tap("뒤로")
-            tap("탐색")
+            tap("발견")
+            tap("동아리 이름, 관심 분야로 찾아보세요")
             tap(name, scroll = true)
-            tap("관리자에게 문의", scroll = true)
-            awaitText("메시지")
-            ui.onNode(hasSetTextAction() and hasText("메시지")).performTextReplacement("활동 시간을 알려주세요")
+            tap("질문하기")
+            awaitText("궁금한 점을 남겨 주세요")
+            ui.onNode(hasSetTextAction() and hasText("궁금한 점을 남겨 주세요")).performTextReplacement("활동 시간을 알려주세요")
             tap("보내기")
-            awaitText("나 · 활동 시간을 알려주세요")
+            awaitText("활동 시간을 알려주세요")
             tap("뒤로")
             tap("뒤로")
-            tap("대화")
+            tap("메시지")
             tap(name, scroll = true)
-            awaitText("나 · 활동 시간을 알려주세요")
+            awaitText("활동 시간을 알려주세요")
+            awaitText(name)
+            runBlocking { auth.signOut() }
+            awaitText("전화번호 인증으로 가입하고 로그인해요.")
+            login(ownerPhone)
+            tap("모집 $name", scroll = true)
+            ui.onNodeWithContentDescription("찜하기").assertExists()
+            tap("댓글", scroll = true)
+            awaitText("회원 · 첫 모임 기대해요")
+            tap("가입 신청 심사")
+            tap("가입 승인", scroll = true)
+            ui.waitUntil(15000) { ui.onAllNodesWithText("가입 반려").fetchSemanticsNodes().isEmpty() }
+            tap("뒤로")
+            tap("모집 중", scroll = true)
+            tap("모집 마감")
+            awaitText("모집 마감")
+            runBlocking { auth.signOut() }
+            awaitText("전화번호 인증으로 가입하고 로그인해요.")
+            login(memberPhone)
+            tap("모집 $name", scroll = true)
+            ui.onNodeWithContentDescription("찜 해제").assertExists()
+            ui.onNode(hasText("모집 마감") and hasClickAction()).assertIsNotEnabled()
+            tap("뒤로")
+            tap("마이")
+            tap("내 가입 신청", scroll = true)
+            ui.waitUntil(15000) { ui.onAllNodesWithText("가입 승인 · 이름: 회원", substring = true).fetchSemanticsNodes().isNotEmpty() }
+            tap("뒤로")
+            tap("수요조사", scroll = true)
+            tap("참여하기", scroll = true)
+            awaitText("참여함")
+            tap("뒤로")
+            tap("수요조사", scroll = true)
+            tap("참여함", scroll = true)
+            ui.waitUntil(15000) { ui.onAllNodesWithText("참여함").fetchSemanticsNodes().isEmpty() }
+            tap("뒤로")
+            tap("발견")
+            tap("알림", scroll = true)
+            tap("$name 가입 신청이 승인됐어요.")
+            awaitText("내 가입 신청")
+            tap("뒤로")
+            tap("뒤로")
+            tap("마이")
+            tap("동아리 개설 의견", scroll = true)
+            fill("동아리 이름", "새 모임")
+            fill("개설 목적 및 활동 계획", "매주 모여 프로젝트를 진행합니다.")
+            tap("개설 요청 제출", scroll = true)
+            awaitText("검토 대기")
         } finally { runBlocking { auth.signOut() } }
+    }
+
+    // These phases use the documented local demo accounts. Run the seed command between them.
+    @Test fun seededOwnerClosesRecruitment() {
+        openSeededPhoto("+16505550102")
+        awaitText("가입 신청 심사")
+        awaitText("홍보글 작성")
+        if (ui.onAllNodesWithText("모집 중").fetchSemanticsNodes().isNotEmpty()) {
+            tap("모집 중", scroll = true)
+            tap("모집 마감")
+        }
+        awaitText("모집 마감")
+    }
+
+    @Test fun seededMemberSeesClosedRecruitment() {
+        openSeededPhoto("+16505550101")
+        ui.onNode(hasText("모집 마감") and hasClickAction()).assertIsNotEnabled()
+        ui.onAllNodesWithText("가입 신청 심사").assertCountEquals(0)
+    }
+
+    private fun openSeededPhoto(phone: String) {
+        assumeTrue(BuildConfig.BACKEND == "emulator" &&
+            androidx.test.platform.app.InstrumentationRegistry.getArguments().getString("seededDemo") == "true")
+        val auth = requireNotNull((ui.activity.application as MopeApplication).authRepository)
+        runBlocking { auth.signOut() }
+        awaitText("전화번호 인증으로 가입하고 로그인해요.")
+        runBlocking {
+            val code = auth.testPhoneCode(phone)
+            auth.verifyPhoneCode(code.id, code.code)
+        }
+        tap("동아리 이름, 관심 분야로 찾아보세요", scroll = true)
+        tap("찰칵 사진부", scroll = true)
+        awaitText("동아리 소개")
     }
 
     private fun awaitText(label: String) {
@@ -77,10 +178,19 @@ class ClubActionUiTest {
     }
 
     private fun tap(label: String, scroll: Boolean = false) {
-        awaitText(label)
-        val node = ui.onAllNodesWithText(label).onLast()
+        val matcher = hasText(label) or hasContentDescription(label)
+        try {
+            ui.waitUntil(15000) { ui.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("찾을 수 없는 항목: $label\n" + ui.onRoot().printToString(), timeout)
+        }
+        val node = ui.onAllNodes(matcher).onLast()
         if (scroll) node.performScrollTo()
         node.performClick()
+    }
+
+    private fun fill(placeholder: String, value: String) {
+        ui.onNode(hasSetTextAction() and hasText(placeholder)).performScrollTo().performTextReplacement(value)
     }
 
     private fun seedClub(id: String, name: String, owner: String) {

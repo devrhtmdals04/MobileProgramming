@@ -12,7 +12,7 @@ data class Club(
     val adminId: String,
     val sourceUrl: String? = null,
     val focus: String = "취미",
-    val recruiting: Boolean = true,
+    val recruiting: Boolean? = null,
     val recommendations: Int = 0,
 )
 data class Promotion(val id: String, val clubId: String, val title: String, val body: String, val authorId: String = "")

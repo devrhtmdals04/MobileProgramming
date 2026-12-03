@@ -12,6 +12,9 @@ import com.mope.app.data.model.ClubRequest
 import com.mope.app.data.model.RequestStatus
 import com.mope.app.data.model.MembershipApplication
 import com.mope.app.data.model.Promotion
+import com.mope.app.data.repository.SurveyResponses
+import kotlinx.coroutines.flow.combine
+import com.mope.app.data.repository.ClubComment
 import com.mope.app.data.repository.RequestRepository
 import com.mope.app.data.repository.RequestFailure
 import com.mope.app.data.repository.RequestFailureReason
@@ -79,11 +82,54 @@ class FirestoreClubRequestRepository(
         id
     }
 
-    override fun observeMyApplications() = observe({ doc ->
-        if (doc.getString("status") != "pending") fail(RequestFailureReason.INVALID_DATA)
-        MembershipApplication(doc.id, requiredText(doc, "clubId"), requiredText(doc, "applicantId"),
-            requiredText(doc, "introduction"), RequestStatus.PENDING)
-    }) { uid ->
+    override fun observeSurveyResponses(): Flow<SurveyResponses> {
+        val totals = observe({ doc -> doc.id to (doc.getLong("count") ?: 0L) }) { firestore.collection("surveys") }
+        val choices = observe({ doc -> doc.id }) { uid -> firestore.collection("users").document(uid).collection("surveyVotes") }
+        return combine(totals, choices) { counts, votes -> SurveyResponses(counts.toMap(), votes.toSet()) }
+    }
+
+    override suspend fun setSurveyResponse(surveyId: String, joined: Boolean) = operation {
+        val uid = requireUser()
+        val total = firestore.collection("surveys").document(surveyId)
+        val vote = firestore.collection("users").document(uid).collection("surveyVotes").document(surveyId)
+        firestore.runTransaction { tx ->
+            sameUser(uid)
+            if (tx.get(vote).exists() != joined) {
+                val count = tx.get(total).getLong("count") ?: 0L
+                tx.set(total, mapOf("count" to (count + if (joined) 1 else -1)))
+                if (joined) tx.set(vote, mapOf("joined" to true)) else tx.delete(vote)
+            }
+            Unit
+        }.await()
+        Unit
+    }
+
+    override fun observeComments(clubId: String) = observe({ doc ->
+        ClubComment(requiredText(doc, "authorId"), requiredText(doc, "text"))
+    }) { firestore.collection("clubs").document(clubId).collection("comments").orderBy("createdAt") }
+
+    override suspend fun postComment(clubId: String, text: String) = operation {
+        firestore.collection("clubs").document(clubId).collection("comments").add(mapOf(
+            "authorId" to requireUser(), "text" to checkedText(text, 500), "createdAt" to FieldValue.serverTimestamp()
+        )).await()
+        Unit
+    }
+
+    private fun membership(doc: DocumentSnapshot) = MembershipApplication(doc.id, requiredText(doc, "clubId"),
+        requiredText(doc, "applicantId"), requiredText(doc, "introduction"),
+        RequestStatus.entries.find { it.name.equals(doc.getString("status"), true) } ?: fail(RequestFailureReason.INVALID_DATA))
+
+    override fun observeClubApplications(clubId: String) = observe(::membership) {
+        firestore.collection("membershipApplications").whereEqualTo("clubId", clubId)
+    }
+
+    override suspend fun reviewMembership(id: String, status: RequestStatus) = operation {
+        if (status == RequestStatus.PENDING) fail(RequestFailureReason.INVALID_INPUT)
+        firestore.collection("membershipApplications").document(id).update("status", status.name.lowercase()).await()
+        Unit
+    }
+
+    override fun observeMyApplications() = observe(::membership) { uid ->
         firestore.collection("membershipApplications").whereEqualTo("applicantId", uid)
             .orderBy("createdAt", Query.Direction.DESCENDING)
     }

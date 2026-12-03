@@ -64,7 +64,7 @@ fun ClubAdminScreen(
                     val owned = entries.filter { it.adminId == state.userId }
                     if (owned.isEmpty()) Text("아직 연결된 동아리가 없어요. 탐색 → 동아리 소개에서 관리 권한을 신청해 주세요.")
                     owned.forEach { club ->
-                        ClubEditor(club, state.busy) { description, recruitment -> onSave(club.id, description, recruitment) }
+                        if (club.sourceUrl == null) Text(club.name) else ClubEditor(club, state.busy) { description, recruitment -> onSave(club.id, description, recruitment) }
                         onPublish?.let { publish ->
                             OutlinedButton(onClick = { publish(club.id) }) { Text("${club.name} 홍보글 작성") }
                         }

@@ -28,6 +28,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mope.app.data.repository.RequestRepository
+import kotlinx.coroutines.flow.catch
+import androidx.compose.runtime.rememberCoroutineScope
+import com.mope.app.data.repository.RequestFailure
+import kotlinx.coroutines.launch
 import com.mope.app.R
 import com.mope.app.ui.components.GrooHeader
 import com.mope.app.ui.components.GrooIcon
@@ -53,15 +60,22 @@ private val surveys = listOf(
 private val kindTabs = listOf("전체", "중앙동아리", "과/단과대 동아리", "소모임")
 
 @Composable
-fun SurveyScreen(onBack: () -> Unit, onSuggest: () -> Unit) {
+fun SurveyScreen(repository: RequestRepository?, onBack: () -> Unit, onSuggest: () -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var kind by rememberSaveable { mutableIntStateOf(1) }
-    var joined by rememberSaveable { mutableStateOf(listOf<String>()) }
+    var retry by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val responses = repository?.let {
+        remember(it, retry) { it.observeSurveyResponses().catch { error = true } }
+            .collectAsStateWithLifecycle(null).value
+    }
     val selected = kindTabs[kind]
     val shown = surveys.filter { survey ->
         (selected == "전체" || survey.kind == selected) &&
             (query.isBlank() || survey.title.contains(query) || survey.field.contains(query) || survey.body.contains(query))
-    }
+    }.sortedByDescending { responses?.counts?.get(it.id) ?: 0L }
     Column(Modifier.fillMaxSize().background(GrooBackground)) {
         GrooHeader("수요조사", onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -77,6 +91,9 @@ fun SurveyScreen(onBack: () -> Unit, onSuggest: () -> Unit) {
                     }
                     Text("응답순", color = GrooMuted, fontSize = 11.sp)
                 }
+                if (error) Text("응답을 확인하지 못했어요. 다시 시도", modifier = Modifier.clickable { error = false; retry++ })
+                else if (repository == null) Text("로그인하면 수요조사에 참여할 수 있어요.")
+                else if (responses == null) Text("응답을 불러오는 중이에요.")
                 if (shown.isEmpty()) Text("해당하는 수요조사가 없어요.", color = GrooMuted, fontSize = 13.sp)
                 shown.forEach { survey ->
                     Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -93,11 +110,16 @@ fun SurveyScreen(onBack: () -> Unit, onSuggest: () -> Unit) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(survey.title, color = GrooInk, fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                                val done = survey.id in joined
+                                val done = responses?.joined?.contains(survey.id) == true
                                 Text(
                                     if (done) "참여함" else "참여하기",
-                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(GrooBlueWash).clickable {
-                                        joined = if (done) joined - survey.id else joined + survey.id
+                                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(GrooBlueWash).clickable(enabled = responses != null && !busy && !error) {
+                                        busy = true
+                                        scope.launch {
+                                            try { repository?.setSurveyResponse(survey.id, !done) }
+                                            catch (e: RequestFailure) { error = true }
+                                            finally { busy = false }
+                                        }
                                     }.padding(horizontal = 9.dp, vertical = 4.dp),
                                     color = GrooBlue,
                                     fontWeight = FontWeight.Bold,
@@ -105,7 +127,7 @@ fun SurveyScreen(onBack: () -> Unit, onSuggest: () -> Unit) {
                                 )
                             }
                             Text(survey.body, color = GrooInk, fontWeight = FontWeight.Medium, fontSize = 13.sp, lineHeight = 20.sp)
-                            Text(survey.meta, color = GrooMuted, fontSize = 11.sp)
+                            Text(survey.meta + (responses?.let { " · 응답 ${it.counts[survey.id] ?: 0}명" } ?: ""), color = GrooMuted, fontSize = 11.sp)
                         }
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(GrooLineBlue))

@@ -23,9 +23,9 @@ class MockClubRepository : ClubRepository {
     private val clubs = MutableStateFlow(MockData.clubs)
     override fun observeClubs(): Flow<List<Club>> = clubs
     override fun observePromotions(): Flow<List<Promotion>> = flowOf(MockData.promotions)
-    override suspend fun updateTags(clubId: String, focus: String, recruiting: Boolean) {
+    override suspend fun updateTags(clubId: String, focus: String?, recruiting: Boolean?) {
         clubs.value = clubs.value.map { club ->
-            if (club.id == clubId) club.copy(focus = focus, recruiting = recruiting) else club
+            if (club.id == clubId) club.copy(focus = focus ?: club.focus, recruiting = recruiting ?: club.recruiting) else club
         }
     }
 }

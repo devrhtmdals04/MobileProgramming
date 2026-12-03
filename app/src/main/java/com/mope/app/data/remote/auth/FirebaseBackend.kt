@@ -45,6 +45,6 @@ object FirebaseBackend {
         val authRepository = FirebaseAuthRepository(auth, firestore, logoutPreferences)
         val sessionUid = { if (logoutPreferences.getBoolean("signedOut", false)) null else auth.currentUser?.uid }
         return FirebaseRepositories(authRepository, FirestoreChatRepository(auth, firestore, sessionUid),
-            FirestoreClubRequestRepository(auth, firestore, sessionUid), FirestoreClubAdminRepository(auth, firestore, sessionUid))
+            FirestoreClubRequestRepository(auth, firestore, sessionUid), FirestoreClubAdminRepository(auth, firestore, sessionUid, includeDemoClub = emulator))
     }
 }
