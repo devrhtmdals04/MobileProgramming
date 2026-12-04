@@ -9,7 +9,9 @@ import com.mope.app.ui.components.LoadState
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
-data class ClubDetail(val club: Club, val promotion: Promotion? = null)
+sealed interface DetailContent
+data class PromotionOnly(val post: Promotion) : DetailContent
+data class ClubDetail(val club: Club, val promotion: Promotion? = null) : DetailContent
 class ClubViewModel(private val repository: ClubRepository, private val id: String, private val isPromotion: Boolean) : ViewModel() {
     private val tagFailure = MutableStateFlow(false)
     val tagUpdateFailed = tagFailure.asStateFlow()
@@ -30,11 +32,18 @@ class ClubViewModel(private val repository: ClubRepository, private val id: Stri
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val state = refresh.flatMapLatest {
         val posts = if (isPromotion) repository.observePromotions() else flowOf(emptyList())
-        combine(repository.observeClubs(), posts) { clubs, promotions ->
+        val directory = repository.observeClubs().catch {
+            if (isPromotion) emit(emptyList()) else throw it
+        }
+        combine(directory, posts) { clubs, promotions ->
             val post = promotions.find { it.id == id }
             val clubId = if (isPromotion) post?.clubId else id
             val club = clubs.find { it.id == clubId }
-            if (club == null) LoadState.Empty else LoadState.Content(ClubDetail(club, post))
+            when {
+                club != null -> LoadState.Content(ClubDetail(club, post))
+                post != null -> LoadState.Content(PromotionOnly(post))
+                else -> LoadState.Empty
+            }
         }.onStart { emit(LoadState.Loading) }
             .catch { emit(LoadState.Error("상세 정보를 불러오지 못했어요. 연결을 확인해 주세요.")) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LoadState.Loading)

@@ -154,7 +154,7 @@ private fun ApplyForm(club: Club, requests: RequestRepository, onBack: () -> Uni
         com.mope.app.ui.components.GrooLabel("학년 *")
         Box {
             com.mope.app.ui.components.GrooTextField(year, {}, year, enabled = false)
-            Box(Modifier.matchParentSize().clickable { yearMenu = true })
+            Box(Modifier.matchParentSize().semantics { contentDescription = "학년 선택" }.clickable(enabled = !busy) { yearMenu = true })
             DropdownMenu(yearMenu, { yearMenu = false }) {
                 years.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { year = item; yearMenu = false }) }
             }
@@ -165,11 +165,11 @@ private fun ApplyForm(club: Club, requests: RequestRepository, onBack: () -> Uni
         com.mope.app.ui.components.GrooLabel("지원 동기 *")
         com.mope.app.ui.components.GrooTextField(motivation, { if (it.length <= 500) motivation = it }, "함께하고 싶은 이유를 적어 주세요", enabled = !busy, singleLine = false, minHeight = 132.dp)
         Text("최소 30자 이상 작성해 주세요.          ${motivation.trim().length} / 500", style = MaterialTheme.typography.bodySmall)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.clickable { schedule = !schedule }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.clickable(enabled = !busy) { schedule = !schedule }) {
             com.mope.app.ui.components.GrooIcon(com.mope.app.R.drawable.ic_circle_check, null, 20.dp, if (schedule) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
             Text("${club.recruitment} 일정에 참여할 수 있어요. *", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.clickable { agreed = !agreed }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.clickable(enabled = !busy) { agreed = !agreed }) {
             com.mope.app.ui.components.GrooIcon(com.mope.app.R.drawable.ic_square_check, null, 19.dp, if (agreed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)
             Text("개인정보 수집·이용 및 동아리 제공에 동의해요. (필수)", style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
             com.mope.app.ui.components.GrooIcon(com.mope.app.R.drawable.ic_chevron_right, null, 16.dp, MaterialTheme.colorScheme.onSurfaceVariant)
@@ -282,14 +282,16 @@ fun MembershipReview(clubId: String, requests: RequestRepository, onBack: () -> 
     var retry by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    val applications by remember(clubId, retry) {
-        requests.observeClubApplications(clubId).catch { error = true }
-    }.collectAsStateWithLifecycle(initialValue = null)
+    val applications = key(requests, clubId, retry) {
+        remember { requests.observeClubApplications(clubId).catch { error = true } }
+            .collectAsStateWithLifecycle(initialValue = null).value
+    }
     Page("가입 신청 심사") {
         TextButton(onClick = onBack) { Text("뒤로") }
         if (error) {
             Text("가입 신청을 확인하지 못했어요.")
             TextButton(onClick = { error = false; retry++ }) { Text("다시 시도") }
+            return@Page
         } else if (applications == null) CircularProgressIndicator()
         else if (applications.orEmpty().isEmpty()) Text("접수된 신청이 없어요.")
         applications.orEmpty().forEach { application ->

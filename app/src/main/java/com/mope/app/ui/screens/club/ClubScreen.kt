@@ -83,7 +83,7 @@ import com.mope.app.ui.theme.MopeTheme
 
 @Composable
 fun ClubScreen(
-    state: LoadState<ClubDetail>,
+    state: LoadState<DetailContent>,
     onBack: () -> Unit,
     onChat: (String) -> Unit,
     onApply: (String) -> Unit,
@@ -109,7 +109,18 @@ fun ClubScreen(
                 GrooButton("다시 시도", onRetry)
             }
             is LoadState.Content -> {
-            val detail = state.value
+            val content = state.value
+            if (content is PromotionOnly) {
+                GrooHeader("홍보글", onBack)
+                Column(Modifier.verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(content.post.title, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                    Text(content.post.body)
+                    Text("동아리 정보를 불러올 수 없어요.")
+                    GrooOutlineButton("다시 시도", onRetry)
+                }
+                return@Column
+            }
+            val detail = content as ClubDetail
             val title = detail.promotion?.title ?: detail.club.name
             val body = detail.promotion?.body ?: detail.club.description
             val linked = detail.club.adminId.isNotBlank()

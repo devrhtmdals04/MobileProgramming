@@ -111,7 +111,7 @@ fun HomeScreen(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("새로운 취향이 자라는 가을", color = GrooBlue, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     val posts = (state as? LoadState.Content)?.value
-                    val count = posts?.map { it.clubId }?.distinct()?.count { id -> clubs.any { it.id == id && it.recruiting == true } }
+                    val count = posts?.takeIf { clubs.isNotEmpty() }?.map { it.clubId }?.distinct()?.count { id -> clubs.any { it.id == id && it.recruiting == true } }
                     Text(if (count == null) "지금 모집 중인 모임을 만나보세요" else "지금 모집 중인 ${count}개의 모임을 만나보세요", color = GrooBlue, fontSize = 11.sp)
                 }
                 GrooIcon(R.drawable.ic_sprout, null, 31.dp, GrooBlue)
